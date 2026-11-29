@@ -1,6 +1,9 @@
 {
   "version": 2,
   "regions": ["ams1"],
+  "framework": null,
+  "buildCommand": null,
+  "outputDirectory": null,
   "builds": [
     { "src": "server.js", "use": "@vercel/node" }
   ],
