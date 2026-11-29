@@ -5,7 +5,23 @@
   "buildCommand": null,
   "outputDirectory": null,
   "builds": [
-    { "src": "server.js", "use": "@vercel/node" }
+    {
+      "src": "server.js",
+      "use": "@vercel/node",
+      "config": {
+        "includeFiles": [
+          "index.html",
+          "app.js",
+          "auth.js",
+          "sw.js",
+          "manifest.json",
+          "manifest.webmanifest",
+          "favicon.png",
+          "apple-touch-icon.png",
+          "icon.svg"
+        ]
+      }
+    }
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "server.js" },

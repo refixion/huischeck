@@ -227,6 +227,8 @@
     .auth-card input { width: 100%; height: 46px; padding: 0 12px; border: 1px solid #cbd6e1; border-radius: 11px; font-size: 15px; }
     .auth-submit { width: 100%; min-height: 46px; margin-top: 16px; border: 0; border-radius: 11px; color: #fff; background: var(--brand); font-size: 14px; font-weight: 800; cursor: pointer; }
     .auth-switch { margin-top: 12px; padding: 0; border: 0; color: var(--brand); background: transparent; font-size: 12px; font-weight: 750; cursor: pointer; }
+    .auth-error-block { margin-top: 14px; padding: 12px 14px; border: 1px solid #f5a3a3; border-radius: 11px; color: #8a1c1c; background: #ffe9e9; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: break-word; }
+    .auth-debug { margin: 12px 0 0; padding: 10px 12px; border-radius: 10px; color: #34475d; background: #f1f5f9; font: 11.5px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
     [hidden] { display: none !important; }
 
     .user-menu-wrap { position: relative; }
@@ -289,8 +291,9 @@
         <input id="auth-password" type="password" autocomplete="current-password" placeholder="Je wachtwoord" required>
         <button class="auth-submit" id="auth-submit" type="submit">Inloggen</button>
       </form>
+      <div class="auth-error-block" id="auth-error" role="alert" hidden></div>
       <button class="auth-switch" id="auth-switch" type="button">Nog geen account? Registreren</button>
-      <p class="portal-error" id="auth-error" hidden></p>
+      <pre class="auth-debug" id="auth-debug" hidden></pre>
     </div>
   </div>
 

@@ -35,6 +35,41 @@ function configError(response) {
   sendJson(response, 503, { error: 'SUPABASE_URL of SUPABASE_SERVICE_ROLE_KEY ontbreekt.' });
 }
 
+// Leesbare oorzaak van een fout, zonder geheime waarden.
+function errorDetail(error) {
+  if (!error) return '';
+  const parts = [];
+  if (error.message) parts.push(String(error.message));
+  if (error.status) parts.push('HTTP ' + error.status);
+  const body = error.body;
+  if (body) {
+    const text = typeof body === 'string'
+      ? body
+      : (body.message || body.msg || body.error_description || body.hint || body.error || JSON.stringify(body));
+    if (text && String(text) !== error.message) parts.push(String(text));
+  }
+  if (error.cause && error.cause.message) parts.push('oorzaak: ' + error.cause.message);
+  return parts.join(' — ').slice(0, 400);
+}
+
+// Tijdelijke diagnose voor de inlogpagina: alleen aanwezigheid van sleutels, nooit de waarden.
+async function healthHandler(response) {
+  let database = 'OK';
+  if (SUPABASE_URL && SUPABASE_KEY) {
+    try { await db('companies', { select: 'id', limit: '1' }); }
+    catch (error) { database = errorDetail(error) || error.message || 'onbekende fout'; }
+  } else {
+    database = 'niet getest (sleutels ontbreken)';
+  }
+  sendJson(response, 200, {
+    supabaseUrl: Boolean(SUPABASE_URL),
+    supabaseServiceRoleKey: Boolean(SUPABASE_KEY),
+    epOnlineApiKey: Boolean(process.env.EP_ONLINE_API_KEY),
+    database,
+    host: process.env.VERCEL ? 'Vercel' : 'andere host'
+  });
+}
+
 async function db(table, params = {}) {
   const method = String(params.method || (params.values ? 'post' : params.body ? 'patch' : 'get')).toUpperCase();
   const query = new URLSearchParams();
@@ -511,7 +546,7 @@ async function serveStatic(request, response, url) {
       'Referrer-Policy': 'strict-origin-when-cross-origin',
       'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()'
     };
-    headers['Cache-Control'] = ['/index.html', '/app.js', '/sw.js', '/manifest.webmanifest'].includes(pathname) ? 'no-cache' : 'public, max-age=3600';
+    headers['Cache-Control'] = ['/index.html', '/app.js', '/auth.js', '/sw.js', '/manifest.webmanifest'].includes(pathname) ? 'no-cache' : 'public, max-age=3600';
     response.writeHead(200, headers);
     if (request.method === 'HEAD') { response.end(); return; }
     fs.createReadStream(filePath).pipe(response);
@@ -523,6 +558,10 @@ async function serveStatic(request, response, url) {
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, 'http://' + (request.headers.host || 'localhost'));
   try {
+    if (url.pathname === '/api/health') {
+      await healthHandler(response);
+      return;
+    }
     if (url.pathname.startsWith('/api/auth/')) {
       await authHandler(request, response, url);
       return;
@@ -564,7 +603,7 @@ const server = http.createServer(async (request, response) => {
     }
     await serveStatic(request, response, url);
   } catch (error) {
-    if (!response.headersSent) sendJson(response, 500, { error: error && error.message ? error.message : 'Serverfout.' });
+    if (!response.headersSent) sendJson(response, 500, { error: error && error.message ? error.message : 'Serverfout.', detail: errorDetail(error) });
   }
 });
 

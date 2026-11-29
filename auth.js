@@ -16,14 +16,46 @@
   }
 
   async function api(path, options = {}) {
-    const response = await fetch(path, {
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json' },
-      ...options
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || 'Verzoek mislukt.');
+    let response;
+    try {
+      response = await fetch(path, {
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+    } catch (networkError) {
+      throw new Error('Netwerkfout bij ' + path + ': ' + (networkError.message || 'geen verbinding'));
+    }
+    const text = await response.text();
+    let data = {};
+    try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { error: text.slice(0, 300) }; }
+    if (!response.ok) {
+      const reason = data.error || ('Verzoek mislukt (HTTP ' + response.status + ').');
+      throw new Error(data.detail ? reason + ' | ' + data.detail : reason + ' [' + path + ', HTTP ' + response.status + ']');
+    }
     return data;
+  }
+
+  // Tijdelijk: toont welke sleutels de server ziet en of de database antwoordt.
+  async function showDiagnostics() {
+    const box = $('auth-debug');
+    if (!box) return;
+    box.hidden = false;
+    box.textContent = 'Diagnose laden…';
+    try {
+      const response = await fetch('/api/health', { cache: 'no-store' });
+      const data = await response.json();
+      const flag = (value) => (value ? 'Geladen' : 'ONTBREEKT');
+      box.textContent = [
+        'SUPABASE_URL: ' + flag(data.supabaseUrl),
+        'SUPABASE_SERVICE_ROLE_KEY: ' + flag(data.supabaseServiceRoleKey),
+        'EP_ONLINE_API_KEY: ' + flag(data.epOnlineApiKey),
+        'Database: ' + data.database,
+        'Host: ' + data.host
+      ].join('\n');
+    } catch (error) {
+      box.textContent = 'Diagnose mislukt: ' + (error.message || 'onbekende fout');
+    }
   }
 
   function hidePortals() {
@@ -56,6 +88,7 @@
     appMain.hidden = true;
     hidePortals();
     authScreen.hidden = false;
+    showDiagnostics();
     window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: null } }));
   }
 
@@ -65,8 +98,11 @@
       if (data.user) showApp(data.user);
       else showAuth();
       return data.user;
-    } catch (_) {
+    } catch (error) {
       showAuth();
+      // Bij een serverfout op de startpagina ook de diagnose tonen.
+      showError(authError, 'Sessie controleren mislukt: ' + (error.message || 'onbekende fout'));
+      showDiagnostics();
       return null;
     }
   }
@@ -86,6 +122,7 @@
 
   authForm.addEventListener('submit', async (event) => {
     event.preventDefault();
+    event.stopPropagation();
     const username = $('auth-username').value.trim().toLowerCase();
     const password = $('auth-password').value;
     showError(authError, '');
@@ -101,9 +138,12 @@
       $('auth-password').value = '';
       showApp(data.user);
     } catch (error) {
-      showError(authError, error.message);
+      // Foutmelding blijft staan: geen herlaad, geen terugsprong naar het begin.
+      showError(authError, 'Inloggen mislukt: ' + (error.message || 'onbekende fout'));
+      showDiagnostics();
     }
   });
+
 
   $('user-badge').addEventListener('click', () => { $('user-menu').hidden = !$('user-menu').hidden; });
   document.addEventListener('click', (event) => {
