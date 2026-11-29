@@ -1,0 +1,9 @@
+{
+  "name": "huischeck",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mobiele HuisCheck met BAG-kaart en EP-Online-proxy",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

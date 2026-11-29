@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1D4ED8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="description" content="Bekijk BAG-woningen en energielabels direct onderweg.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <title>HuisCheck — Energielabel &amp; WOZ</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --brand: #1469d2;
+      --brand-dark: #0b4ea8;
+      --navy: #16233a;
+      --ink: #16283d;
+      --muted: #6d7c8c;
+      --line: #e7edf4;
+      --soft: #f4f7fb;
+      --shadow-sm: 0 1px 3px rgba(16, 42, 71, .08), 0 6px 18px rgba(16, 42, 71, .06);
+      --shadow-md: 0 12px 34px rgba(16, 42, 71, .16);
+      --header-h: 54px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --panel: 36%;
+      --panel-min: 238px;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; color: var(--ink); background: #eef2f6; -webkit-tap-highlight-color: transparent; }
+    button, input { font: inherit; }
+    button { touch-action: manipulation; }
+    .app { position: relative; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; }
+
+    .topbar { position: relative; z-index: 700; flex: 0 0 auto; display: flex; align-items: center; gap: 6px; height: calc(var(--header-h) + var(--safe-top)); padding: var(--safe-top) 8px 0; color: #fff; background: #1D4ED8; box-shadow: 0 1px 0 rgba(0, 0, 0, .08); }
+    .brand { display: flex; align-items: center; flex: 0 0 auto; }
+    .brand-logo { width: 34px; height: 34px; border-radius: 9px; }
+    .brand-sub { display: none; }
+    .role-pills, .user-badge { flex: 0 0 auto; }
+    @media (max-width: 520px) {
+      .brand-logo { width: 30px; height: 30px; border-radius: 8px; }
+      .role-pill { padding: 0 7px; font-size: 10px; min-height: 32px; }
+      .user-badge { padding: 0 8px; font-size: 10.5px; gap: 5px; }
+      .user-badge .avatar { width: 19px; height: 19px; font-size: 10px; }
+    }
+    @media (pointer: coarse) { .leaflet-control-zoom { display: none !important; } }
+    .topbar-spacer { flex: 1; }
+    .topbar-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255, 255, 255, .2); border-radius: 11px; color: #fff; background: rgba(255, 255, 255, .1); cursor: pointer; }
+    .topbar-button svg { width: 19px; height: 19px; }
+    .topbar-button:active { background: rgba(255, 255, 255, .2); }
+
+    .map-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
+    #map { position: absolute; inset: 0; background: #edf0f3; }
+    .leaflet-container { font: inherit; }
+    .leaflet-tile-pane { filter: grayscale(1) brightness(1.09) contrast(.86); }
+    .leaflet-control-attribution { font-size: 10px !important; background: rgba(255, 255, 255, .8) !important; }
+    .leaflet-control-attribution a { color: #245985 !important; }
+    .leaflet-bar a { color: var(--navy) !important; border-color: var(--line) !important; }
+
+    .search-area { position: absolute; z-index: 500; top: 12px; left: 14px; right: 14px; max-width: 620px; margin: 0 auto; }
+    .search-box { display: flex; align-items: center; min-height: 50px; gap: 10px; padding: 0 13px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 14px; background: #fff; box-shadow: var(--shadow-sm); }
+    .search-icon { flex: 0 0 auto; width: 19px; height: 19px; color: #789; }
+    #address-search { width: 100%; min-width: 0; height: 48px; padding: 0; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: 16px; font-weight: 600; }
+    #address-search::placeholder { color: #8492a1; opacity: 1; }
+    .clear-search { display: none; flex: 0 0 28px; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: #edf2f7; color: #4a5f75; font-size: 18px; line-height: 1; cursor: pointer; }
+    .clear-search.visible { display: grid; place-items: center; }
+    .suggestions { display: none; margin-top: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--shadow-md); }
+    .suggestions.open { display: block; }
+    .suggestion { display: flex; align-items: flex-start; gap: 11px; width: 100%; min-height: 54px; padding: 12px 14px; border: 0; border-bottom: 1px solid #f0f3f7; background: #fff; color: var(--ink); text-align: left; cursor: pointer; }
+    .suggestion:last-child { border-bottom: 0; }
+    .suggestion:active, .suggestion.selected { background: #eef5ff; }
+    .suggestion-pin { flex: 0 0 auto; width: 16px; height: 16px; margin-top: 3px; color: var(--brand); }
+    .suggestion-copy { min-width: 0; }
+    .suggestion-title { display: block; font-size: 14px; font-weight: 750; line-height: 1.35; }
+    .suggestion-subtitle { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
+    .search-status { padding: 14px 16px; color: var(--muted); font-size: 13px; }
+
+    .center-button { position: absolute; z-index: 450; right: 14px; bottom: 14px; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid rgba(21, 40, 60, .08); border-radius: 14px; color: var(--brand); background: #fff; box-shadow: var(--shadow-sm); cursor: pointer; }
+    .center-button svg { width: 20px; height: 20px; }
+    .center-button:active { transform: scale(.97); }
+
+    .house-panel { position: relative; z-index: 600; flex: 0 0 auto; display: flex; flex-direction: column; width: 100%; height: var(--panel); min-height: var(--panel-min); max-height: 52vh; overflow: hidden; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(13, 27, 44, .12); }
+    .panel-grip { flex: 0 0 auto; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: #d9e1ea; }
+    .panel-header { flex: 0 0 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); background: #fff; }
+    .heading-block { min-width: 0; flex: 1; }
+    .heading-kicker { margin-bottom: 2px; color: var(--brand); font-size: 10px; font-weight: 850; letter-spacing: 1px; text-transform: uppercase; }
+    .street-heading { margin: 0; overflow: hidden; color: var(--ink); font-size: clamp(17px, 4.6vw, 21px); font-weight: 800; line-height: 1.2; letter-spacing: -.2px; text-overflow: ellipsis; white-space: nowrap; }
+    .neighbour-nav { display: flex; flex: 0 0 auto; gap: 7px; }
+    .nav-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 11px; color: var(--navy); background: var(--soft); cursor: pointer; }
+    .nav-button svg { width: 19px; height: 19px; }
+    .nav-button:active { background: #e7eef6; border-color: #cdd9e5; }
+    .nav-button:disabled { opacity: .32; cursor: default; }
+
+    .panel-content { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 8px; }
+    .house-overview { display: flex; align-items: center; min-height: 70px; gap: 13px; }
+    .label-badge { display: flex; flex: 0 0 70px; align-items: center; justify-content: center; width: 70px; height: 62px; padding: 3px; border-radius: 14px; font-size: 22px; font-weight: 950; line-height: 1; text-align: center; white-space: nowrap; overflow: hidden; }
+    .label-badge.long-label { font-size: 15px; letter-spacing: -.8px; }
+    .label-none { color: #465569; background: #e9eef3; font-size: 12px; line-height: 1.15; font-weight: 800; white-space: normal; }
+    .label-a, .label-b { color: #075c2f; background: #c9f1d5; }
+    .label-c { color: #665000; background: #fff1b7; }
+    .label-d { color: #8b4500; background: #ffe0b6; }
+    .label-e, .label-f, .label-g { color: #882b1e; background: #ffd0c8; }
+    .label-loading { color: #34475d; background: #e9eef3; font-size: 24px; }
+    .label-error { flex: 0 0 auto; width: auto; min-width: 70px; max-width: 120px; height: 32px; padding: 0 9px; border-radius: 10px; color: #8a1c1c; background: #ffe3e3; font-size: 10px; font-weight: 700; line-height: 1.15; }
+    .house-meta { min-width: 0; flex: 1; }
+    .meta-kicker-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; margin-bottom: 4px; }
+    .meta-kicker { min-width: 0; color: #8b98a6; font-size: 10px; font-weight: 850; letter-spacing: .9px; text-transform: uppercase; }
+    .woz-slot { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; min-width: 0; max-width: 76%; text-align: right; }
+    .woz-main, .woz-latest { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .woz-main { color: #0b4ea8; font-size: 12.5px; font-weight: 900; line-height: 1.15; }
+    .woz-latest { color: #8b98a6; font-size: 10px; font-weight: 700; line-height: 1.15; }
+    .woz-slot.woz-loading .woz-main { color: #6d7c8b; font-size: 10px; font-weight: 700; }
+    .woz-slot.woz-missing .woz-main { color: #8592a0; font-size: 10.5px; font-weight: 800; }
+    .meta-location { color: #172b42; font-size: 16px; font-weight: 800; line-height: 1.25; letter-spacing: -.1px; }
+    .meta-year { margin-top: 4px; color: #6b7a89; font-size: 12px; font-weight: 600; }
+    .insight-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
+    .insight-badge { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 3px 8px; border: 0; border-radius: 7px; font-size: 10.5px; font-weight: 750; line-height: 1.25; }
+    button.insight-badge { cursor: pointer; }
+    button.insight-badge:active { transform: scale(.97); }
+    .badge-green { color: #0d6330; background: #dcf5e4; }
+    .badge-orange { color: #8a4900; background: #ffedd6; }
+    .badge-gray { color: #4b6073; background: #edf2f7; }
+    .badge-amber { color: #7a5100; background: #fff3cd; }
+
+    .layer-button { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); min-height: 42px; padding: 0 14px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 22px; color: var(--navy); background: #fff; box-shadow: var(--shadow-sm); font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .layer-button svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--brand); }
+    .layer-name { overflow: hidden; text-overflow: ellipsis; }
+    .layer-button:active { transform: scale(.98); }
+    .map-legend { position: absolute; z-index: 460; left: 14px; bottom: 30px; max-width: 62%; padding: 9px 11px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 11px; background: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); pointer-events: none; }
+    .legend-title { display: block; margin-bottom: 5px; color: #5b6c7e; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .5px; }
+    .legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+    .legend-item { display: inline-flex; align-items: center; gap: 4px; color: #3c4f61; font-size: 10px; font-weight: 700; white-space: nowrap; }
+    .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
+    .legend-progress { display: block; margin-top: 4px; color: var(--brand); font-size: 10px; font-weight: 800; }
+    .legend-progress:empty { display: none; }
+
+    .action-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .action-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 48px; padding: 0 10px; border: 0; border-radius: 12px; font-size: 12.5px; font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; transition: transform .12s ease, background .15s ease; }
+    .action-button svg { flex: 0 0 auto; width: 17px; height: 17px; }
+    .action-woz { color: #fff; background: var(--brand); box-shadow: 0 4px 12px rgba(20, 105, 210, .22); }
+    .action-copy { color: #26445f; background: var(--soft); border: 1px solid var(--line); }
+    .action-button:active { transform: scale(.985); }
+    .action-button:disabled { opacity: .42; cursor: default; box-shadow: none; }
+
+    .history { flex: 0 0 auto; margin-top: 10px; border-top: 1px solid #eef2f6; }
+    .history summary { display: flex; align-items: center; min-height: 34px; color: #5a6c7f; font-size: 12px; font-weight: 750; cursor: pointer; list-style: none; }
+    .history summary::-webkit-details-marker { display: none; }
+    .history summary::after { content: "⌄"; margin-left: auto; color: #8b98a6; font-size: 16px; }
+    .history[open] summary::after { content: "⌃"; }
+    .history-list { display: flex; flex-direction: column; max-height: 96px; overflow-y: auto; padding-bottom: 3px; }
+    .history-item { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 5px 3px; border: 0; border-top: 1px solid #f0f3f7; background: #fff; color: var(--ink); text-align: left; cursor: pointer; }
+    .history-item span { min-width: 0; flex: 1; overflow: hidden; font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+    .history-item small { margin-left: 8px; color: #6b7a89; font-size: 11px; }
+    .history-empty { padding: 7px 0; color: #7d8b99; font-size: 12px; }
+    .empty-state { display: flex; flex: 1; min-height: 40px; align-items: center; justify-content: center; padding: 2px 3px 3px; color: #6e7d8c; font-size: 12px; line-height: 1.4; text-align: center; }
+    .toast { position: absolute; z-index: 1000; left: 50%; bottom: 16px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; max-width: calc(100% - 40px); padding: 11px 16px; border-radius: 12px; color: #fff; background: var(--navy); box-shadow: 0 6px 18px rgba(0, 0, 0, .24); font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .18s ease, transform .18s ease; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+    .address-pin { position: relative; width: 28px; height: 36px; }
+    .address-pin::before { content: ""; position: absolute; left: 4px; top: 1px; width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: var(--brand); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transform: rotate(-45deg); }
+    .address-pin::after { content: ""; position: absolute; left: 11px; top: 8px; width: 6px; height: 6px; border-radius: 50%; background: #fff; }
+    .user-location-wrap { border: 0 !important; background: transparent !important; }
+    .user-location-dot { position: relative; width: 19px; height: 19px; border: 3px solid #fff; border-radius: 50%; background: #1683ff; box-shadow: 0 1px 7px rgba(0, 54, 130, .6); }
+    .user-location-dot::after { content: ""; position: absolute; inset: -8px; border: 2px solid rgba(22, 131, 255, .7); border-radius: 50%; animation: location-pulse 1.8s ease-out infinite; }
+    @keyframes location-pulse { 0% { transform: scale(.55); opacity: .8; } 100% { transform: scale(1.55); opacity: 0; } }
+
+    dialog { width: min(440px, calc(100% - 30px)); padding: 0; border: 0; border-radius: 18px; color: var(--ink); box-shadow: 0 24px 70px rgba(5, 21, 39, .38); }
+    dialog::backdrop { background: rgba(5, 19, 35, .55); backdrop-filter: blur(2px); }
+    .rules-tabs { display: flex; flex-wrap: wrap; gap: 7px; margin: 4px 0 14px; }
+    .rules-tab { min-height: 36px; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: #34475d; background: var(--soft); font-size: 12px; font-weight: 750; cursor: pointer; }
+    .rules-tab.active { color: #fff; background: var(--brand); border-color: var(--brand); }
+    .rules-body { margin: 0; color: #34475d; font-size: 13px; line-height: 1.55; }
+    .dialog-content { padding: 22px 20px 18px; }
+    .dialog-heading { display: flex; align-items: flex-start; gap: 12px; }
+    .dialog-heading h2 { flex: 1; margin: 0; color: var(--navy); font-size: 19px; font-weight: 800; }
+    .dialog-close { width: 34px; height: 34px; margin: -4px -4px 0 0; border: 0; border-radius: 50%; background: #eef2f6; color: #33465c; font-size: 19px; line-height: 1; cursor: pointer; }
+    .dialog-description { margin: 8px 0 18px; color: #5d6b7c; font-size: 13px; line-height: 1.5; }
+    .field-label { display: block; margin-bottom: 7px; color: #263b53; font-size: 13px; font-weight: 750; }
+    #ep-key { width: 100%; height: 48px; padding: 0 12px; border: 1px solid #cbd6e1; border-radius: 12px; outline: none; font-size: 15px; }
+    #ep-key:focus { border-color: var(--brand); box-shadow: 0 0 0 3px rgba(20, 105, 210, .15); }
+    .privacy-note { margin: 8px 0 0; color: #6f7d8c; font-size: 11px; line-height: 1.45; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 9px; margin-top: 21px; }
+    .dialog-actions button { min-height: 43px; padding: 0 15px; border: 0; border-radius: 11px; font-size: 13px; font-weight: 800; cursor: pointer; }
+    .dialog-cancel { color: #34475d; background: #eef2f7; }
+    .dialog-save { color: #fff; background: var(--brand); }
+
+    @media (max-height: 700px) {
+      :root { --panel-min: 220px; }
+      .panel-header { flex-basis: 52px; }
+      .panel-content { padding-top: 9px; }
+      .house-overview { min-height: 64px; }
+      .label-badge { height: 56px; }
+      .action-button { min-height: 44px; }
+      .history summary { min-height: 30px; }
+      .empty-state { min-height: 34px; font-size: 11.5px; }
+    }
+    @media (min-width: 760px) {
+      .search-area { left: 24px; right: auto; width: min(560px, calc(100% - 120px)); margin: 0; }
+      .center-button { right: 24px; bottom: 24px; }
+      .house-panel { position: absolute; inset: auto 24px 24px auto; width: 404px; height: auto; min-height: 336px; max-height: calc(100% - 100px); border-radius: 18px; box-shadow: var(--shadow-md); }
+      .panel-grip { display: none; }
+      .panel-header { flex-basis: 66px; }
+      .panel-content { padding: 16px 18px 13px; }
+      .layer-button { right: 444px; top: 24px; }
+      .map-legend { left: 24px; bottom: 24px; }
+    }
+    .traffic-dot { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
+    .dot-red { background: #dc3545; }
+    .dot-yellow { background: #f5b301; }
+    .dot-green { background: #28a745; }
+    .dot-gray { background: #9aa7b3; }
+    .traffic-status { display: flex; align-items: center; min-height: 22px; margin-top: 6px; color: #2b3e52; font-size: 11.5px; font-weight: 800; line-height: 1.25; }
+    .traffic-status .traffic-dot { flex: 0 0 auto; margin-right: 7px; }
+    .traffic-dot-button { display: inline-flex; align-items: center; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+
+    .auth-screen { position: fixed; z-index: 2000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(150deg, #0e2d54, #1469d2); }
+    .auth-card { width: min(420px, 100%); padding: 26px 24px; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(4, 20, 40, .35); }
+    .auth-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--brand); font-size: 22px; font-weight: 850; }
+    .auth-logo span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: #fff; background: var(--brand); font-size: 20px; }
+    .auth-card h1 { margin: 0 0 6px; font-size: 19px; }
+    .auth-card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
+    .auth-card label { display: block; margin: 10px 0 5px; color: #34475d; font-size: 12px; font-weight: 750; }
+    .auth-card input { width: 100%; height: 46px; padding: 0 12px; border: 1px solid #cbd6e1; border-radius: 11px; font-size: 15px; }
+    .auth-submit { width: 100%; min-height: 46px; margin-top: 16px; border: 0; border-radius: 11px; color: #fff; background: var(--brand); font-size: 14px; font-weight: 800; cursor: pointer; }
+    .auth-switch { margin-top: 12px; padding: 0; border: 0; color: var(--brand); background: transparent; font-size: 12px; font-weight: 750; cursor: pointer; }
+    [hidden] { display: none !important; }
+
+    .user-menu-wrap { position: relative; }
+    .user-badge { display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 0 11px; border: 1px solid rgba(255,255,255,.24); border-radius: 20px; color: #fff; background: rgba(255,255,255,.13); font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .user-badge .avatar { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: var(--brand); background: #fff; font-size: 11px; font-weight: 900; }
+    .user-menu { position: absolute; z-index: 1900; top: calc(100% + 8px); right: 0; width: 210px; padding: 7px; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: var(--shadow-md); color: var(--ink); }
+    .user-menu button { display: block; width: 100%; min-height: 38px; padding: 0 10px; border: 0; border-radius: 8px; color: var(--ink); background: transparent; font-size: 12px; font-weight: 750; text-align: left; cursor: pointer; }
+    .user-menu button:hover { background: var(--soft); }
+    .role-pills { display: flex; gap: 6px; }
+    .role-pill { min-height: 34px; padding: 0 11px; border: 1px solid rgba(255,255,255,.24); border-radius: 18px; color: #fff; background: rgba(255,255,255,.08); font-size: 11px; font-weight: 800; cursor: pointer; }
+    .role-pill.active { color: var(--brand); background: #fff; border-color: #fff; }
+
+    .portal-page { position: fixed; z-index: 1800; inset: 0; overflow-y: auto; background: var(--soft); padding: calc(env(safe-area-inset-top, 0px) + 16px) 16px calc(env(safe-area-inset-bottom, 0px) + 24px); }
+    .portal-inner { width: min(1100px, 100%); margin: 0 auto; }
+    .portal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 18px; }
+    .portal-head h1 { flex: 1; min-width: 180px; margin: 0; font-size: 22px; }
+    .portal-button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--navy); background: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .portal-button.primary { color: #fff; background: var(--brand); border-color: var(--brand); }
+    .portal-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .portal-card { padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: var(--shadow-sm); }
+    .portal-card h2 { margin: 0 0 6px; font-size: 15px; }
+    .portal-card p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .rule-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    .rule-table th, .rule-table td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }
+    .rule-table th { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+    .rule-table input[type=number] { width: 100px; height: 34px; padding: 0 8px; border: 1px solid #cbd6e1; border-radius: 8px; }
+    .label-picker { display: flex; flex-wrap: wrap; gap: 4px; }
+    .label-picker label { display: inline-flex; align-items: center; gap: 3px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 7px; background: var(--soft); font-size: 11px; font-weight: 750; cursor: pointer; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    .preset-row .portal-button { font-size: 11px; }
+    .member-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .member-row strong { min-width: 130px; }
+    .member-row .owner-lock { color: #7a5100; background: #fff3cd; padding: 3px 8px; border-radius: 7px; font-size: 10px; font-weight: 800; }
+    .portal-card select { height: 34px; padding: 0 8px; border: 1px solid #cbd6e1; border-radius: 8px; font-size: 12px; }
+    .company-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .company-row .company-info { flex: 1; min-width: 220px; }
+    .company-row .company-info strong { display: block; font-size: 13px; }
+    .company-row .company-info span { color: var(--muted); font-size: 11px; }
+    #municipality-suggestions { position: relative; }
+    #municipality-suggestions .suggestion { color: #16283d; font-size: 12px; font-weight: 700; }
+    #municipality-suggestions .suggestion:hover { background: #eef5ff; }
+    .portal-error { margin-top: 10px; color: #a13a1e; font-size: 12px; }
+    @media (min-width: 760px) { .portal-card.wide { grid-column: 1 / -1; } }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+  </style>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+</head>
+<body>
+  <div class="auth-screen" id="auth-screen">
+    <div class="auth-card">
+      <div class="auth-logo"><span>H</span> HuisCheck</div>
+      <h1 id="auth-title">Inloggen</h1>
+      <p id="auth-intro">Log in met je bedrijfscode, bijvoorbeeld fdst-thopi.</p>
+      <form id="auth-form">
+        <label for="auth-username">Gebruikersnaam</label>
+        <input id="auth-username" autocomplete="username" autocapitalize="none" placeholder="fdst-naam" required>
+        <label for="auth-password">Wachtwoord</label>
+        <input id="auth-password" type="password" autocomplete="current-password" placeholder="Je wachtwoord" required>
+        <button class="auth-submit" id="auth-submit" type="submit">Inloggen</button>
+      </form>
+      <button class="auth-switch" id="auth-switch" type="button">Nog geen account? Registreren</button>
+      <p class="portal-error" id="auth-error" hidden></p>
+    </div>
+  </div>
+
+  <div class="portal-page" id="manager-page" hidden>
+    <div class="portal-inner">
+      <div class="portal-head"><h1>Managerportaal — Gemeente-eisen</h1><button class="portal-button" id="manager-back">Terug naar kaart</button></div>
+      <p class="dialog-description" id="manager-company"></p>
+      <div class="portal-grid">
+        <div class="portal-card wide">
+          <h2>Snel een gemeente toevoegen</h2>
+          <label class="field-label" for="municipality-search">Zoek gemeente (PDOK)</label>
+          <input id="municipality-search" placeholder="Bijv. Alkmaar, Schagen, Bergen" autocomplete="off">
+          <div class="suggestions" id="municipality-suggestions" role="listbox"></div>
+          <div class="preset-row">
+            <button class="portal-button" id="preset-label" type="button">Preset: WOZ ≤ €477k + Label D-G (Groen) / A-C (Geel)</button>
+            <button class="portal-button" id="preset-all" type="button">Preset: Alleen WOZ ≤ €477k (Alle labels Groen)</button>
+          </div>
+          <p class="portal-error" id="preset-name-error" hidden></p>
+        </div>
+        <div class="portal-card wide"><h2>Gemeenteregels voor je team</h2><table class="rule-table"><thead><tr><th>Gemeente</th><th>Max WOZ 2024</th><th>Groen (direct)</th><th>Geel (2 bouwdelen)</th><th></th></tr></thead><tbody id="rules-rows"></tbody></table><button class="portal-button primary" id="add-rule" type="button">+ Gemeente toevoegen</button><p class="portal-error" id="rules-error" hidden></p></div>
+        <div class="portal-card wide"><h2>Teamleden</h2><div id="team-rows"></div><p class="portal-error" id="team-error" hidden></p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="portal-page" id="owner-page" hidden>
+    <div class="portal-inner">
+      <div class="portal-head"><h1>Ownerportaal — Bedrijven</h1><button class="portal-button" id="owner-back">Terug naar kaart</button></div>
+      <div class="portal-grid"><div class="portal-card wide"><h2>Alle tenants</h2><p class="dialog-description" id="owner-summary"></p><div id="company-rows"></div><p class="portal-error" id="owner-error" hidden></p></div>
+      <div class="portal-card"><h2>Nieuw bedrijf</h2><form id="company-form"><label class="field-label" for="new-prefix">Prefix</label><input id="new-prefix" placeholder="abc" required><label class="field-label" for="new-name">Bedrijfsnaam</label><input id="new-name" placeholder="Bedrijf B.V." required><label class="field-label" for="new-plan">Abonnement</label><select id="new-plan"><option value="free">Gratis - Partner</option><option value="paid">€ 3,99 / gebruiker / maand</option></select><label class="field-label" for="new-price">Prijs per gebruiker / maand</label><input id="new-price" type="number" min="0" step="0.01" value="3.99"><button class="auth-submit" type="submit">Bedrijf aanmaken</button></form></div></div>
+    </div>
+  </div>
+
+  <main class="app" id="app-main" hidden>
+    <header class="topbar">
+      <div class="brand">
+        <img class="brand-logo" src="./favicon.png" alt="HuisCheck">
+      </div>
+      <span class="topbar-spacer"></span>
+      <div class="role-pills" role="tablist" aria-label="Weergave">
+        <button class="role-pill active" id="pill-map" type="button">Kaart</button>
+        <button class="role-pill" id="pill-manager" type="button" hidden>Manager</button>
+        <button class="role-pill" id="pill-owner" type="button" hidden>Owner</button>
+      </div>
+      <div class="user-menu-wrap">
+        <button class="user-badge" id="user-badge" type="button" aria-label="Gebruikersmenu"><span class="avatar" id="user-avatar">H</span><span id="user-name">Gebruiker</span></button>
+        <div class="user-menu" id="user-menu" hidden>
+          <button id="menu-password" type="button">Wachtwoord wijzigen</button>
+          <button id="nav-logout" type="button">Uitloggen</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="map-wrap">
+      <div id="map" aria-label="Interactieve kaart met BAG-gebouwen"></div>
+
+      <div class="search-area">
+        <div class="search-box">
+          <svg class="search-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" stroke="currentColor" stroke-width="2.2"/><path d="m16 16 5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+          <input id="address-search" type="search" autocomplete="off" autocapitalize="words" placeholder="Zoek een Nederlands adres" aria-label="Zoek een adres" aria-autocomplete="list" aria-controls="suggestions">
+          <button class="clear-search" id="clear-search" type="button" aria-label="Zoekveld leegmaken">×</button>
+        </div>
+        <div class="suggestions" id="suggestions" role="listbox" aria-label="Adres suggesties"></div>
+      </div>
+
+      <button class="layer-button" id="layer-button" type="button" aria-label="Wissel kaartkleuren">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 13 9 5 9-5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+        <span class="layer-name" id="layer-name">Kaart: Standaard</span>
+      </button>
+      <div class="map-legend" id="map-legend" hidden>
+        <span class="legend-title" id="legend-title"></span>
+        <div class="legend-row" id="legend-row"></div>
+        <span class="legend-progress" id="label-progress"></span>
+      </div>
+      <button class="center-button" id="center-button" type="button" aria-label="Centreer de kaart op mijn locatie"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+
+      <section class="house-panel" aria-label="Geselecteerde woning">
+        <div class="panel-grip" aria-hidden="true"></div>
+        <header class="panel-header">
+          <div class="heading-block">
+            <div class="heading-kicker">HuisCheck</div>
+            <h1 class="street-heading" id="street-heading">Kies een woning</h1>
+          </div>
+          <div class="neighbour-nav" role="group" aria-label="Ander huis in dezelfde straat">
+            <button class="nav-button" id="prev-house" type="button" aria-label="Vorig huis in de straat" title="Vorig huis" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+            <button class="nav-button" id="next-house" type="button" aria-label="Volgend huis in de straat" title="Volgend huis" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9.5 5.5 16 12l-6.5 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          </div>
+        </header>
+        <div class="panel-content">
+          <div class="house-overview">
+            <div class="label-badge label-none" id="label-badge" aria-label="Energielabel">Geen label</div>
+            <div class="house-meta">
+              <div class="meta-kicker-row"><div class="meta-kicker">Energielabel</div><div class="woz-slot" id="woz-slot" hidden aria-live="polite"><span class="woz-main" id="woz-main"></span><span class="woz-latest" id="woz-latest"></span></div></div>
+              <div class="meta-location" id="meta-location">Zoek of tik op een woning</div>
+              <div class="meta-year" id="meta-year">Bouwjaar wordt getoond als het bekend is</div>
+              <div class="insight-badges" id="insight-badges" aria-live="polite"></div>
+              <div class="traffic-status" id="traffic-status" hidden><button class="traffic-dot-button" id="traffic-button" type="button"><span class="traffic-dot dot-gray" id="traffic-dot"></span><span id="traffic-text"></span></button></div>
+            </div>
+          </div>
+          <div class="empty-state" id="empty-state">Zoek een adres of tik op een gekleurd BAG-pand op de kaart.</div>
+          <div class="action-buttons">
+            <button class="action-button action-woz" id="woz-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>WOZ-waarde checken</button>
+            <button class="action-button action-copy" id="copy-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg>Open Briggs</button>
+          </div>
+          <details class="history" id="history-details"><summary>Recent bekeken <span id="history-count">(0/10)</span></summary><div class="history-list" id="history-list"></div></details>
+        </div>
+      </section>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+  </main>
+
+  <dialog id="password-dialog" aria-labelledby="password-title">
+    <form class="dialog-content" id="password-form">
+      <div class="dialog-heading"><h2 id="password-title">Wachtwoord wijzigen</h2><button class="dialog-close" id="close-password" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Kies een nieuw, persoonlijk wachtwoord van minimaal 8 tekens.</p>
+      <label class="field-label" for="current-password">Huidig wachtwoord</label>
+      <input id="current-password" type="password" autocomplete="current-password" required>
+      <label class="field-label" for="new-password">Nieuw wachtwoord</label>
+      <input id="new-password" type="password" autocomplete="new-password" minlength="8" required>
+      <p class="portal-error" id="password-error" hidden></p>
+      <div class="dialog-actions"><button class="dialog-cancel" id="cancel-password" type="button">Annuleren</button><button class="dialog-save" type="submit">Opslaan</button></div>
+    </form>
+  </dialog>
+  <dialog id="rules-dialog" aria-labelledby="rules-title">
+    <div class="dialog-content">
+      <div class="dialog-heading"><h2 id="rules-title">Subsidieregels per gemeente</h2><button class="dialog-close" id="close-rules" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Controleer bij de gemeente altijd de actuele voorwaarden.</p>
+      <div class="rules-tabs" id="rules-tabs" role="tablist"></div>
+      <p class="rules-body" id="rules-body"></p>
+    </div>
+  </dialog>
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form class="dialog-content" id="settings-form">
+      <div class="dialog-heading"><h2 id="settings-title">EP-Online instellen</h2><button class="dialog-close" id="close-settings" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Plak je gratis RVO EP-Online API-sleutel om energielabels direct in HuisCheck op te halen.</p>
+      <label class="field-label" for="ep-key">EP-Online API-sleutel</label>
+      <input id="ep-key" type="password" autocomplete="off" placeholder="Plak hier je API-sleutel">
+      <p class="privacy-note">De sleutel wordt lokaal op dit apparaat bewaard en via een beveiligde verbinding naar de HuisCheck-proxy gestuurd. Je kunt de sleutel ook als EP_ONLINE_API_KEY in FreeMilk instellen.</p>
+      <div class="dialog-actions"><button class="dialog-cancel" id="remove-key" type="button">Verwijderen</button><button class="dialog-cancel" id="cancel-settings" type="button">Annuleren</button><button class="dialog-save" type="submit">Opslaan</button></div>
+    </form>
+  </dialog>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./auth.js" defer></script>
+  <script src="./app.js" defer></script>
+</body>
+</html>

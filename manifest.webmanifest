@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "HuisCheck",
+  "short_name": "HuisCheck",
+  "description": "Bekijk BAG-woningen, energielabels en WOZ-waarden direct onderweg.",
+  "lang": "nl-NL",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "theme_color": "#1D4ED8",
+  "background_color": "#FFFFFF",
+  "icons": [
+    { "src": "favicon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "apple-touch-icon.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
