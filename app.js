@@ -1387,24 +1387,33 @@
   const addressCache = new Map();
 
   async function addressForLayer(layer) {
-    const key = buildingKey(layer);
+    const pandId = String(layer.feature?.properties?.identificatie || '').trim();
+    const key = pandId || buildingKey(layer);
     if (addressCache.has(key)) return addressCache.get(key);
     const center = layer.getBounds().getCenter();
     try {
-      const params = new URLSearchParams({ lat: String(center.lat), lon: String(center.lng), type: 'adres', fl: '*', rows: '1' });
-      const response = await fetch(PDOK + '/reverse?' + params.toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error('PDOK');
-      const data = await response.json();
-      const doc = data?.response?.docs?.[0];
-      const house = doc ? normalizeHouse(doc, center.lat, center.lng) : null;
-      const result = house && house.postcode && house.number
+      // Gebruik dezelfde exacte BAG-pandkoppeling als bij een tik op een pand.
+      // Reverse-geocoding op het polygoonmidden kan anders een buuradres kiezen.
+      const doc = await addressForPand(pandId, layer.feature, AbortSignal.timeout(10000));
+      if (!doc) {
+        addressCache.set(key, null);
+        return null;
+      }
+      const point = parsePoint(doc.centroide_ll);
+      const house = normalizeHouse(
+        doc,
+        point ? point.lat : center.lat,
+        point ? point.lng : center.lng,
+        layer.feature?.properties?.bouwjaar || ''
+      );
+      const result = house.postcode && house.number
         ? { postcode: house.postcode, number: house.number, city: house.city }
         : null;
       addressCache.set(key, result);
       return result;
     } catch (_) {
-      // Niet cachen: een volgende ronde mag het opnieuw proberen.
-      return null;
+      // Onderscheid netwerkfout van geen BAG-adres, zodat de kaart later kan herproberen.
+      return undefined;
     }
   }
 
@@ -1422,10 +1431,16 @@
   async function labelForLayer(layer) {
     const geoKey = featureCenterKey(layer.feature);
     if (!geoKey) return;
-    if (buildingLabels.has(geoKey)) { refreshBuildingStyle(layer); return; }
+    if (buildingLabels.has(geoKey)) {
+      pendingLabels.delete(geoKey);
+      refreshBuildingStyle(layer);
+      return;
+    }
     const address = await addressForLayer(layer);
     if (!address) {
-      buildingLabels.set(geoKey, { label: '', time: Date.now() });
+      pendingLabels.delete(geoKey);
+      // null betekent: BAG heeft geen adres; undefined betekent: tijdelijk netwerkprobleem.
+      if (address === null) buildingLabels.set(geoKey, { label: '', time: Date.now() });
       refreshBuildingStyle(layer);
       return;
     }
@@ -1433,6 +1448,7 @@
     const known = labelCache.get(addressKey);
     if (known) {
       buildingLabels.set(geoKey, known);
+      pendingLabels.delete(geoKey);
       refreshBuildingStyle(layer);
       return;
     }
@@ -1444,7 +1460,11 @@
       let key = '';
       try { key = localStorage.getItem(EP_KEY) || ''; } catch (_) { /* opslag kan uitgeschakeld zijn */ }
       if (key) headers['X-EP-Online-Key'] = key;
-      const response = await fetch('/api/energielabel?' + params.toString(), { headers, cache: 'no-store' });
+      const response = await fetch('/api/energielabel?' + params.toString(), {
+        headers,
+        cache: 'no-store',
+        signal: AbortSignal.timeout(15000)
+      });
       let label = '';
       if (response.status === 200) {
         const text = await response.text();
@@ -1457,8 +1477,6 @@
         label = '';
       } else if (response.status === 503 || response.status === 401) {
         // Zonder EP-Online-sleutel of sessie heeft doorzoeken geen zin: één keer melden.
-        pendingLabels.delete(geoKey);
-        refreshBuildingStyle(layer);
         if (!labelKeyWarned) {
           labelKeyWarned = true;
           const text = await response.text().catch(() => '');
@@ -1468,8 +1486,6 @@
         }
         return;
       } else {
-        pendingLabels.delete(geoKey);
-        refreshBuildingStyle(layer);
         return;
       }
       const entry = { label, time: Date.now(), city: address.city || '' };
