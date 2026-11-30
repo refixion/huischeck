@@ -168,6 +168,7 @@
   let buildingTimer = null;
   let buildingController = null;
   let reverseRequestId = 0;
+  let addressController = null;
   let labelRequestId = 0;
   let wozRequestId = 0;
   let toastTimer = null;
@@ -493,12 +494,20 @@
     reverseRequestId += 1;
   }
 
-  function pendingAddress() {
+  // Skeleton meteen bij de tik neerzetten, voordat er iets is opgehaald.
+  function showLoadingSkeleton() {
     selectedHouse = null;
     wozData = null;
     rentalHint = null;
-    renderInsights();
+    // Alles wat nog onderweg is voor het vorige pand ongeldig maken, zodat een
+    // traag antwoord het adres van de nieuwe tik nooit kan overschrijven.
+    labelRequestId += 1;
+    rentalRequestId += 1;
+    neighbourRequestId += 1;
     wozRequestId += 1;
+    neighbourKey = '';
+    neighbourList = [];
+    renderInsights();
     clearWozSlot();
     neighbourIndex = -1;
     updateNavButtons();
@@ -506,42 +515,246 @@
     copyButton.disabled = true;
     emptyState.hidden = true;
     streetHeading.textContent = 'Adres zoeken…';
-    metaLocation.textContent = 'PDOK-adres wordt opgehaald';
+    metaLocation.textContent = 'Adres en energielabel worden opgehaald';
     updateYear('');
     showLabel('…', 'label-loading', 'Energielabel ophalen');
   }
 
+  function noAddressResult(message, buildingYear = '') {
+    streetHeading.textContent = 'Geen adres gevonden';
+    metaLocation.textContent = 'Tik op een ander gebouw';
+    emptyState.textContent = message || 'Geen adres hier gevonden. Tik op een ander gebouw.';
+    emptyState.hidden = false;
+    updateYear(buildingYear);
+    showLabel('Geen label', 'label-none', 'Geen energielabel beschikbaar');
+    showToast('Geen adres op deze plek gevonden.');
+  }
+
+  // Geometrische point-in-ring test (lon = x, lat = y).
+  function pointInRing(lon, lat, ring) {
+    let inside = false;
+    for (let index = 0, next = ring.length - 1; index < ring.length; next = index, index += 1) {
+      const first = ring[index];
+      const second = ring[next];
+      const xi = Number(first[0]);
+      const yi = Number(first[1]);
+      const xj = Number(second[0]);
+      const yj = Number(second[1]);
+      if (((yi > lat) !== (yj > lat)) && (lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi)) inside = !inside;
+    }
+    return inside;
+  }
+
+  function coordinatesInside(feature, lat, lng) {
+    const geometry = feature && feature.geometry;
+    if (!geometry || !geometry.coordinates) return false;
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates]
+      : geometry.type === 'MultiPolygon' ? geometry.coordinates : [];
+    return polygons.some((rings) => {
+      if (!rings || !rings.length) return false;
+      const outer = rings[0];
+      if (!outer || !pointInRing(lng, lat, outer)) return false;
+      // Gaten (binnenringen) tellen niet mee als "binnen het pand".
+      return !(rings.slice(1).some((hole) => hole && pointInRing(lng, lat, hole)));
+    });
+  }
+
+  function featureBounds(feature) {
+    const geometry = feature && feature.geometry;
+    if (!geometry || !geometry.coordinates) return null;
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    const walk = (coords) => {
+      if (!Array.isArray(coords)) return;
+      if (typeof coords[0] === 'number') {
+        const lng = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        return;
+      }
+      coords.forEach(walk);
+    };
+    walk(geometry.coordinates);
+    if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return null;
+    return { minLat, maxLat, minLng, maxLng };
+  }
+
+  // Exacte pand↔adres-koppeling: vraag verblijfsobjecten van dít pand op via de
+  // BAG WFS en filter op pandidentificatie. Nooit zomaar het dichtstbijzijnde
+  // adrespunt pakken: die ligt op erfgrenzen vaak bij de buurwoning.
+  async function addressForPand(pandId, feature, signal) {
+    if (!pandId) return null;
+    const bounds = featureBounds(feature);
+    if (!bounds) return null;
+    const pad = 0.0004;
+    const bbox = [bounds.minLat - pad, bounds.minLng - pad, bounds.maxLat + pad, bounds.maxLng + pad].join(',') + ',EPSG:4326';
+    const params = new URLSearchParams({
+      service: 'WFS', version: '2.0.0', request: 'GetFeature', typeName: 'bag:verblijfsobject',
+      outputFormat: 'application/json', srsName: 'EPSG:4326', bbox, count: '200'
+    });
+    const response = await fetch(BAG_WFS + '?' + params.toString(), { headers: { Accept: 'application/json' }, signal });
+    if (!response.ok) throw new Error('BAG WFS ' + response.status);
+    const data = await response.json();
+    const all = data && Array.isArray(data.features) ? data.features : [];
+    // Strikt filteren op het aangeklikte pand: nooit het adres van de buren.
+    const features = all.filter((item) => String(item?.properties?.pandidentificatie || '').trim() === pandId);
+    if (!features.length) return null;
+    // Alleen woonfuncties tellen mee als klikbaar huisadres.
+    const usable = features.filter((item) => {
+      const props = item?.properties || {};
+      const doel = String(props.gebruiksdoel || '').toLowerCase();
+      return !doel || doel.includes('woonfunctie');
+    });
+    const pool = usable.length ? usable : features;
+    // Bij meerdere verblijfsobjecten in één pand: het adrespunt strikt binnen de
+    // polygoon wint (of het dichtst bij het zwaartepunt), nooit bij de tikrand.
+    const center = polygonCenter(feature, { getBounds: () => L.latLngBounds([[0, 0], [0, 0]]) });
+    const ranked = pool.map((item, index) => {
+      const props = item?.properties || {};
+      const coords = item?.geometry?.coordinates;
+      const point = Array.isArray(coords) && coords.length >= 2 ? { lng: Number(coords[0]), lat: Number(coords[1]) } : null;
+      const inside = point ? coordinatesInside(feature, point.lat, point.lng) : false;
+      const distance = point
+        ? Math.abs(point.lat - center.lat) + Math.abs(point.lng - center.lng)
+        : Number.POSITIVE_INFINITY;
+      return { item, inside, distance, index };
+    }).sort((a, b) => ((b.inside ? 1 : 0) - (a.inside ? 1 : 0)) || (a.distance - b.distance) || (a.index - b.index));
+    const bestItem = ranked[0]?.item;
+    const best = bestItem?.properties;
+    if (!best) return null;
+    const coords = bestItem?.geometry?.coordinates;
+    return {
+      straatnaam: best.openbare_ruimte || '',
+      huisnummer: best.huisnummer ?? '',
+      huisletter: best.huisletter || '',
+      huisnummertoevoeging: best.toevoeging || '',
+      postcode: best.postcode || '',
+      woonplaatsnaam: best.woonplaats || '',
+      gebruiksdoel: best.gebruiksdoel || '',
+      pandidentificatie: best.pandidentificatie || pandId,
+      centroide_ll: Array.isArray(coords) && coords.length >= 2 ? 'POINT(' + Number(coords[0]) + ' ' + Number(coords[1]) + ')' : ''
+    };
+  }
+
+  function pendingAddress() {
+    if (addressController) { addressController.abort(); addressController = null; }
+    addressController = new AbortController();
+    reverseRequestId += 1;
+    showLoadingSkeleton();
+    return reverseRequestId;
+  }
+
+  function isCurrentReverse(requestId) {
+    return requestId === reverseRequestId;
+  }
+
   async function reverseGeocode(lat, lng, buildingYear = '') {
-    const requestId = ++reverseRequestId;
-    pendingAddress();
+    const requestId = pendingAddress();
+    const signal = addressController ? addressController.signal : undefined;
     try {
       const params = new URLSearchParams({ lat: String(lat), lon: String(lng), type: 'adres', fl: '*', rows: '1' });
-      const response = await fetch(PDOK + '/reverse?' + params.toString(), { headers: { Accept: 'application/json' } });
+      const response = await fetch(PDOK + '/reverse?' + params.toString(), { headers: { Accept: 'application/json' }, signal });
       if (!response.ok) throw new Error('PDOK ' + response.status);
       const data = await response.json();
-      if (requestId !== reverseRequestId) return;
+      if (!isCurrentReverse(requestId)) return;
       const doc = data && data.response && data.response.docs && data.response.docs[0];
       if (!doc) {
-        streetHeading.textContent = 'Geen adres gevonden';
-        metaLocation.textContent = 'Tik op een ander gebouw';
-        emptyState.textContent = 'Geen adres hier gevonden. Tik op een ander gebouw.';
-        emptyState.hidden = false;
-        updateYear(buildingYear);
-        showLabel('Geen label', 'label-none', 'Geen energielabel beschikbaar');
-        showToast('Geen adres op deze plek gevonden.');
+        noAddressResult('Geen adres hier gevonden. Tik op een ander gebouw.', buildingYear);
         return;
       }
       const house = normalizeHouse(doc, lat, lng, buildingYear);
       searchInput.value = doc.weergavenaam || fullAddress(house);
       clearSearchButton.classList.add('visible');
       setSelectedHouse(house);
-    } catch (_) {
-      if (requestId !== reverseRequestId) return;
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      if (!isCurrentReverse(requestId)) return;
       streetHeading.textContent = 'Adres niet gevonden';
       metaLocation.textContent = 'Controleer je internetverbinding';
       emptyState.textContent = 'Adres niet opgehaald. Controleer je verbinding of kies een ander huis.';
       emptyState.hidden = false;
       updateYear(buildingYear);
+      showLabel('Geen label', 'label-none', 'Adres niet beschikbaar');
+      showToast('Adres niet gevonden. Controleer je internetverbinding.');
+    }
+  }
+
+  // Het verblijfsobject levert het juiste adres, maar geen gemeente, buurt of
+  // nummeraanduiding. Die halen we exact op via hetzelfde adres.
+  async function enrichHouse(house, signal) {
+    if (!house.postcode || !house.number) return house;
+    const params = new URLSearchParams();
+    params.append('q', [house.postcode, String(house.number) + house.letter].join(' '));
+    params.append('fq', 'type:adres');
+    params.append('fl', '*');
+    params.append('rows', '8');
+    try {
+      const response = await fetch(PDOK + '/free?' + params.toString(), { headers: { Accept: 'application/json' }, signal });
+      if (!response.ok) return house;
+      const data = await response.json();
+      const docs = (data && data.response && Array.isArray(data.response.docs)) ? data.response.docs : [];
+      const wantedPostcode = String(house.postcode).replace(/\s+/g, '').toUpperCase();
+      const wantedNumber = String(house.number).trim();
+      const wantedLetter = String(house.letter || '').trim().toUpperCase();
+      const match = docs.find((doc) => String(doc.postcode || '').replace(/\s+/g, '').toUpperCase() === wantedPostcode
+        && String(doc.huisnummer || doc.huis_nlt || '').trim() === wantedNumber
+        && String(doc.huisletter || '').trim().toUpperCase() === wantedLetter);
+      if (!match) return house;
+      return {
+        ...house,
+        street: house.street || String(match.straatnaam || '').trim(),
+        city: house.city || String(match.woonplaatsnaam || '').trim(),
+        municipality: String(match.gemeentenaam || '').trim() || house.municipality,
+        neighbourhood: String(match.buurtnaam || '').trim(),
+        neighbourhoodCode: String(match.buurtcode || '').trim(),
+        nummeraanduidingId: String(match.nummeraanduiding_id || match.nummeraanduidingId || '').trim(),
+        usage: house.usage || String(match.gebruiksdoel || '').trim()
+      };
+    } catch (_) {
+      return house;
+    }
+  }
+
+  async function reverseGeocodeForBuilding(feature, layer, lat, lng) {
+    const requestId = pendingAddress();
+    const signal = addressController ? addressController.signal : undefined;
+    const pandId = String(feature?.properties?.identificatie || '').trim();
+    const year = feature?.properties?.bouwjaar ? String(feature.properties.bouwjaar) : '';
+    const center = { lat, lng };
+    try {
+      const doc = await addressForPand(pandId, feature, signal);
+      if (!isCurrentReverse(requestId)) return;
+      if (!doc) {
+        // Adres is niet aan dit pand te koppelen: markering weghalen,
+        // zodat nooit een verkeerd huisnummer bij de oranje polygoon hoort.
+        if (layer === selectedBuildingLayer) resetSelectedBuilding();
+        noAddressResult('Geen verblijfsobject in dit pand gevonden. Tik op een ander gebouw.', year);
+        return;
+      }
+      const point = parsePoint(doc.centroide_ll);
+      let house = normalizeHouse(doc, point ? point.lat : center.lat, point ? point.lng : center.lng, year);
+      if (!house.street || !house.city || !house.municipality) {
+        house = await enrichHouse(house, signal);
+        if (!isCurrentReverse(requestId)) return;
+      }
+      searchInput.value = fullAddress(house);
+      clearSearchButton.classList.add('visible');
+      setSelectedHouse(house);
+    } catch (error) {
+      if (error && error.name === 'AbortError') return;
+      if (!isCurrentReverse(requestId)) return;
+      if (layer === selectedBuildingLayer) resetSelectedBuilding();
+      streetHeading.textContent = 'Adres niet gevonden';
+      metaLocation.textContent = 'Controleer je internetverbinding';
+      emptyState.textContent = 'Adres niet opgehaald. Controleer je verbinding of kies een ander huis.';
+      emptyState.hidden = false;
+      updateYear(year);
       showLabel('Geen label', 'label-none', 'Adres niet beschikbaar');
       showToast('Adres niet gevonden. Controleer je internetverbinding.');
     }
@@ -582,14 +795,26 @@
     mapInteracted = true;
     invalidateReverseRequests();
     resetSelectedBuilding();
+    // Oranje markering meteen op het aangeklikte pand zetten: de polygoon en het
+    // getoonde huisnummer komen daardoor altijd uit hetzelfde BAG-pand.
     selectedBuildingLayer = layer;
     layer.setStyle({ fillColor: '#F59E0B', fillOpacity: 0.92, color: '#9A4D00', weight: 2.5 });
     layer.bringToFront();
     if (addressMarker) { map.removeLayer(addressMarker); addressMarker = null; }
+    // Zoeken vanuit het zwaartepunt van het pand, niet vanaf de tikrand.
     const center = polygonCenter(feature, layer);
-    const year = feature.properties && feature.properties.bouwjaar ? feature.properties.bouwjaar : '';
-    pendingAddress();
-    reverseGeocode(center.lat, center.lng, year);
+    reverseGeocodeForBuilding(feature, layer, center.lat, center.lng);
+  }
+
+  // Welk BAG-pand ligt onder dit punt? Zo telt een tik naast de rand ook goed.
+  function buildingAt(latlng) {
+    if (!buildingLayer || map.getZoom() < BUILDING_ZOOM_MIN) return null;
+    let found = null;
+    buildingLayer.eachLayer((layer) => {
+      if (found) return;
+      if (coordinatesInside(layer.feature, latlng.lat, latlng.lng)) found = layer;
+    });
+    return found;
   }
 
   const buildingLayer = L.geoJSON(null, {
@@ -654,6 +879,13 @@
   map.on('dragstart zoomstart', () => { mapInteracted = true; });
   map.on('click', (event) => {
     mapInteracted = true;
+    // Tik je op een pand, behandel het als een klik op dat pand: dezelfde
+    // pand→adres-koppeling, en de oranje markering op precies dat pand.
+    const hit = buildingAt(event.latlng);
+    if (hit) {
+      selectBuilding(hit.feature, hit);
+      return;
+    }
     invalidateReverseRequests();
     resetSelectedBuilding();
     const lat = event.latlng.lat;
