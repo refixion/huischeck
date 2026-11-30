@@ -144,17 +144,39 @@ function parseCookies(request) {
   return result;
 }
 
-async function currentUser(request) {
+const SESSION_REVOKED_MESSAGE = 'Je bent uitgelogd omdat er op een ander apparaat is ingelogd met dit account.';
+
+// Sessie plus de controle op één actief apparaat per account.
+async function sessionState(request) {
   const token = parseCookies(request)[SESSION_COOKIE];
-  if (!token) return null;
+  if (!token) return { user: null, revoked: false };
   const sessions = await db('sessions', { token: 'eq.' + token, expires: 'gt.' + new Date().toISOString(), select: 'user_id', limit: '1' });
   const session = sessions[0];
-  if (!session) return null;
-  const users = await db('users', { id: 'eq.' + session.user_id, select: 'id,company_id,username,role,active,code,first_name,last_name,is_owner' });
+  if (!session) return { user: null, revoked: false };
+  const users = await db('users', { id: 'eq.' + session.user_id, select: 'id,company_id,username,role,active,code,first_name,last_name,is_owner,active_session_id' });
   const user = users[0];
-  if (!user || !user.active) return null;
+  if (!user || !user.active) return { user: null, revoked: false };
+  // Een nieuwere login op een ander apparaat maakt deze sessie direct ongeldig.
+  if (user.active_session_id && String(user.active_session_id) !== token) {
+    await db('sessions', { token: 'eq.' + token, method: 'delete' }).catch(() => {});
+    return { user: null, revoked: true };
+  }
   const companies = await db('companies', { id: 'eq.' + user.company_id, select: 'id,prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,trial_ends_at' });
-  return { ...user, company: companies[0] || null };
+  return { user: { ...user, company: companies[0] || null }, revoked: false };
+}
+
+async function currentUser(request) {
+  return (await sessionState(request)).user;
+}
+
+// 401 met de juiste uitleg: verlopen sessie of ingelogd op een ander apparaat.
+async function ensureUser(request, response) {
+  const { user, revoked } = await sessionState(request);
+  if (user) return user;
+  sendJson(response, 401, revoked
+    ? { error: SESSION_REVOKED_MESSAGE, code: 'SESSION_REVOKED' }
+    : { error: 'Log eerst in.', code: 'NO_SESSION' });
+  return null;
 }
 
 function requireRole(user, roles) {
@@ -181,8 +203,8 @@ async function authHandler(request, response, url) {
   if (!SUPABASE_URL || !SUPABASE_KEY) { configError(response); return; }
 
   if (action === '/api/auth/session' && request.method === 'GET') {
-    const user = await currentUser(request);
-    sendJson(response, 200, { user: publicUser(user) });
+    const { user, revoked } = await sessionState(request);
+    sendJson(response, 200, { user: publicUser(user), revoked });
     return;
   }
 
@@ -201,91 +223,25 @@ async function authHandler(request, response, url) {
     if (!valid) { sendJson(response, 401, { error: 'Wachtwoord onjuist.' }); return; }
     const companies = await db('companies', { id: 'eq.' + user.company_id, select: 'id,prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,trial_ends_at' });
     if (!companies[0]?.active) { sendJson(response, 403, { error: 'Bedrijf is geschorst.' }); return; }
-    const token = crypto.randomBytes(32).toString('hex');
+    // Eén actief apparaat per account: nieuwe sessie-id, oude sessies vervallen.
+    const sessionId = crypto.randomUUID();
     const expires = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
-    await db('sessions', { columns: 'token,user_id,expires', values: JSON.stringify([{ token, user_id: user.id, expires }]) });
+    await db('sessions', { user_id: 'eq.' + user.id, method: 'delete' }).catch(() => {});
+    await db('users', { id: 'eq.' + user.id, method: 'patch', body: JSON.stringify({ active_session_id: sessionId }) });
+    await db('sessions', { columns: 'token,user_id,expires', values: JSON.stringify([{ token: sessionId, user_id: user.id, expires }]) });
     response.writeHead(200, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
-      'Set-Cookie': SESSION_COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800' + (process.env.NODE_ENV === 'production' ? '; Secure' : ''),
+      'Set-Cookie': SESSION_COOKIE + '=' + sessionId + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800' + (process.env.NODE_ENV === 'production' ? '; Secure' : ''),
       'X-Content-Type-Options': 'nosniff'
     });
     response.end(JSON.stringify({ user: publicUser({ ...user, company: companies[0] }) }));
     return;
   }
 
-  if (action === '/api/auth/register' && request.method === 'POST') {
-    const body = await readBody(request);
-    const username = String(body.username || '').trim().toLowerCase();
-    const password = String(body.password || '');
-    const prefix = username.split('-')[0];
-    if (!/^[a-z0-9]{2,12}-[a-z0-9-]{2,30}$/.test(username)) {
-      sendJson(response, 400, { error: 'Gebruik formaat: bedrijfscode-naam (bijv. fdst-thomas).' });
-      return;
-    }
-    if (password.length < 8) { sendJson(response, 400, { error: 'Kies een wachtwoord van minimaal 8 tekens.' }); return; }
-    const companies = await db('companies', { prefix: 'eq.' + prefix, select: 'id,active' });
-    if (!companies[0]) { sendJson(response, 404, { error: 'Bedrijfscode ' + prefix + ' is niet bekend.' }); return; }
-    if (!companies[0].active) { sendJson(response, 403, { error: 'Bedrijf is geschorst.' }); return; }
-    const exists = await db('users', { username: 'eq.' + username, select: 'id' });
-    if (exists.length) { sendJson(response, 409, { error: 'Deze gebruikersnaam bestaat al.' }); return; }
-    const created = await db('users', {
-      columns: 'company_id,username,password_hash,role',
-      values: JSON.stringify([{ company_id: companies[0].id, username, password_hash: 'pending', role: 'rep' }]),
-      select: 'id'
-    });
-    await rpc('set_user_password', { user_id: created[0].id, password: password });
-    sendJson(response, 201, { ok: true, username });
-    return;
-  }
-
-  // Proefperiode van 14 dagen: bedrijf + manager aanmaken, daarna gewoon inloggen.
-  if (action === '/api/auth/trial' && request.method === 'POST') {
-    const body = await readBody(request);
-    const companyName = String(body.company_name || '').trim().slice(0, 80);
-    const prefix = String(body.prefix || '').trim().toLowerCase();
-    const managerName = String(body.manager_name || '').trim().slice(0, 80);
-    const email = String(body.email || '').trim().slice(0, 120);
-    let code = String(body.code || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-    const nameParts = managerName.split(/\s+/).filter(Boolean);
-    if (!code) code = suggestCode(nameParts[0] || '', nameParts.slice(1).join(' '));
-    if (companyName.length < 2 || !/^[a-z0-9]{2,12}$/.test(prefix) || !/^[a-z0-9]{2,30}$/.test(code)
-      || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) {
-      sendJson(response, 400, { error: 'Vul bedrijfsnaam, prefix, manager en een geldig e-mailadres in.' });
-      return;
-    }
-    const username = prefix + '-' + code;
-    const existingPrefix = await db('companies', { prefix: 'eq.' + prefix, select: 'id', limit: '1' });
-    if (existingPrefix.length) { sendJson(response, 409, { error: 'Deze prefix is al in gebruik. Kies een andere.' }); return; }
-    const existingUser = await db('users', { username: 'eq.' + username, select: 'id', limit: '1' });
-    if (existingUser.length) { sendJson(response, 409, { error: 'Deze managercode bestaat al. Kies een andere.' }); return; }
-    const trialEnds = new Date(Date.now() + 14 * 86400000).toISOString();
-    const created = await db('companies', {
-      columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,contact_email,trial_ends_at,active',
-      values: JSON.stringify([{
-        prefix, name: companyName, plan: 'free', plan_name: 'Proefperiode',
-        max_seats: 30, monthly_price: 0, contact_email: email, trial_ends_at: trialEnds, active: true
-      }]),
-      select: 'id,prefix,name,plan_name,max_seats,trial_ends_at'
-    });
-    try {
-      const manager = await db('users', {
-        columns: 'company_id,username,password_hash,role,active,code,first_name,last_name',
-        values: JSON.stringify([{
-          company_id: created[0].id, username, password_hash: 'pending', role: 'manager', active: true,
-          code, first_name: nameParts[0] || '', last_name: nameParts.slice(1).join(' ')
-        }]),
-        select: 'id,username'
-      });
-      await rpc('set_user_password', { user_id: manager[0].id, password: 'huischeck' });
-      sendJson(response, 201, {
-        ok: true, username, initial_password: 'huischeck',
-        company: created[0], trial_ends_at: trialEnds
-      });
-    } catch (error) {
-      await db('companies', { id: 'eq.' + created[0].id, method: 'delete' }).catch(() => {});
-      throw error;
-    }
+  // Openbare registratie is uit: accounts maakt de manager van het bedrijf aan.
+  if (action === '/api/auth/register') {
+    sendJson(response, 403, { error: 'Een account wordt aangemaakt door de manager van je bedrijf.' });
     return;
   }
 
@@ -320,6 +276,13 @@ async function authHandler(request, response, url) {
   if (action === '/api/auth/logout' && request.method === 'POST') {
     const token = parseCookies(request)[SESSION_COOKIE];
     if (token) {
+      try {
+        const sessions = await db('sessions', { token: 'eq.' + token, select: 'user_id', limit: '1' });
+        const session = sessions[0];
+        if (session) {
+          await db('users', { id: 'eq.' + session.user_id, active_session_id: 'eq.' + token, method: 'patch', body: JSON.stringify({ active_session_id: null }) }).catch(() => {});
+        }
+      } catch (_) { /* negeren */ }
       try { await db('sessions', { token: 'eq.' + token, method: 'delete' }); } catch (_) { /* negeren */ }
     }
     response.writeHead(200, {
@@ -332,6 +295,27 @@ async function authHandler(request, response, url) {
   }
 
   sendJson(response, 404, { error: 'Onbekende authenticatieroute.' });
+}
+
+// B2B-aanvraag voor een proefperiode: geen direct account, een manager neemt contact op.
+async function trialRequestHandler(request, response) {
+  if (request.method !== 'POST') { sendJson(response, 405, { error: 'Methode niet toegestaan.' }); return; }
+  const body = await readBody(request);
+  const companyName = String(body.company_name || '').trim().slice(0, 80);
+  const registration = String(body.registration || '').trim().slice(0, 120);
+  const contactName = String(body.contact_name || '').trim().slice(0, 80);
+  const email = String(body.email || '').trim().slice(0, 120);
+  const teamSize = String(body.team_size || '').trim().slice(0, 40);
+  if (companyName.length < 2 || !registration || contactName.length < 2
+    || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) || !teamSize) {
+    sendJson(response, 400, { error: 'Vul bedrijfsnaam, KvK of website, contactpersoon, e-mailadres en teamgrootte in.' });
+    return;
+  }
+  await db('trial_requests', {
+    columns: 'company_name,registration,contact_name,email,team_size',
+    values: JSON.stringify([{ company_name: companyName, registration, contact_name: contactName, email, team_size: teamSize }])
+  });
+  sendJson(response, 201, { ok: true });
 }
 
 function normalizeCustomRules(value) {
@@ -582,21 +566,21 @@ function suggestCode(firstName, lastName) {
   return (first.slice(0, 3) + last.slice(0, 2)) || first.slice(0, 6) || last.slice(0, 6);
 }
 
-// Actieve plekken binnen het pakket: de owner zelf bezet geen plek.
+// Actieve plekken binnen het pakket: elke actieve gebruiker telt mee, rep of manager.
 async function activeSeats(companyId) {
   const companies = await db('companies', { id: 'eq.' + companyId, select: 'max_seats,plan_name', limit: '1' });
   const company = companies[0] || {};
-  const rows = await db('users', { company_id: 'eq.' + companyId, select: 'active,is_owner' });
+  const rows = await db('users', { company_id: 'eq.' + companyId, select: 'active' });
   const max = Number(company.max_seats);
   return {
-    used: rows.filter((row) => row.active && !row.is_owner).length,
+    used: rows.filter((row) => row.active).length,
     max: Number.isFinite(max) && max > 0 ? max : 999,
     plan: company.plan_name || 'Gratis - Partner'
   };
 }
 
 function seatsFullError(seats) {
-  return 'Alle ' + seats.max + ' actieve plekken zijn in gebruik. Zet een vertrekkende verkoper op Inactief om een plek vrij te maken.';
+  return 'Alle ' + seats.max + ' actieve plekken zijn in gebruik. Zet een vertrekkend teamlid op Inactief om een plek vrij te maken.';
 }
 
 async function teamHandler(request, response, url, user) {
@@ -717,10 +701,10 @@ async function companiesHandler(request, response, user) {
       select: 'id,prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,contact_email,active,trial_ends_at,created_at',
       order: 'name.asc'
     });
-    const users = await db('users', { select: 'company_id,active,is_owner', limit: '2000' });
+    const users = await db('users', { select: 'company_id,active', limit: '2000' });
     const enriched = companies.map((company) => ({
       ...company,
-      active_users: users.filter((u) => u.company_id === company.id && u.active && !u.is_owner).length
+      active_users: users.filter((u) => u.company_id === company.id && u.active).length
     }));
     sendJson(response, 200, { companies: enriched, mrr: monthlyRecurringRevenue(enriched) });
     return;
@@ -995,41 +979,46 @@ const server = http.createServer(async (request, response) => {
       await publicRules(response, url);
       return;
     }
+    if (url.pathname === '/api/public/trial-request') {
+      await trialRequestHandler(request, response);
+      return;
+    }
     if (url.pathname === '/api/energielabel' || url.pathname === '/api/woz') {
-      const user = await currentUser(request);
-      if (!user || !user.company?.active) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
+      if (!user.company?.active) { sendJson(response, 403, { error: 'Bedrijf is geschorst.' }); return; }
       if (request.method !== 'GET') { sendJson(response, 405, { error: 'Methode niet toegestaan.' }); return; }
       if (url.pathname === '/api/energielabel') await energyLabelProxy(request, response, url);
       else await wozProxy(response, url);
       return;
     }
     if (url.pathname === '/api/rules') {
-      const user = await currentUser(request);
-      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
       await rulesHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/planning') {
-      const user = await currentUser(request);
-      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
       await planningHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/visits') {
-      const user = await currentUser(request);
-      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
       await visitsHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/team') {
-      const user = await currentUser(request);
-      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
       await teamHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/companies') {
-      const user = await currentUser(request);
-      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      const user = await ensureUser(request, response);
+      if (!user) return;
       await companiesHandler(request, response, user);
       return;
     }

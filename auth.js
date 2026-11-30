@@ -31,10 +31,26 @@
     let data = {};
     try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { error: text.slice(0, 300) }; }
     if (!response.ok) {
+      // Een sessie die op een ander apparaat is ingehaald, stuurt de gebruiker direct terug.
+      if (response.status === 401 && state.user) {
+        forceSignOut(data.code === 'SESSION_REVOKED'
+          ? 'Je bent uitgelogd omdat er op een ander apparaat is ingelogd met dit account.'
+          : 'Je sessie is verlopen. Log opnieuw in.');
+      }
       const reason = data.error || ('Verzoek mislukt (HTTP ' + response.status + ').');
       throw new Error(data.detail ? reason + ' | ' + data.detail : reason + ' [' + path + ', HTTP ' + response.status + ']');
     }
     return data;
+  }
+
+  function forceSignOut(message) {
+    state.user = null;
+    appMain.hidden = true;
+    hidePortals();
+    if (landingPage) landingPage.hidden = true;
+    authScreen.hidden = false;
+    showError(authError, message || '');
+    window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: null } }));
   }
 
   function hidePortals() {
@@ -173,6 +189,11 @@
     }
   }));
 
+  // Vanuit de kaart: een ingehaalde sessie sluit het scherm meteen af.
+  window.addEventListener('huischeck:session-revoked', () => {
+    forceSignOut('Je bent uitgelogd omdat er op een ander apparaat is ingelogd met dit account.');
+  });
+
   function showApp(user) {
     state.user = user;
     if (landingPage) landingPage.hidden = true;
@@ -207,7 +228,10 @@
     try {
       const data = await api('/api/auth/session');
       if (data.user) showApp(data.user);
-      else showLanding();
+      else if (data.revoked) {
+        showAuth();
+        showError(authError, 'Je bent uitgelogd omdat er op een ander apparaat is ingelogd met dit account.');
+      } else showLanding();
       return data.user;
     } catch (error) {
       showAuth();
@@ -216,33 +240,12 @@
     }
   }
 
-  let registering = false;
-  $('auth-switch').addEventListener('click', () => {
-    registering = !registering;
-    $('auth-title').textContent = registering ? 'Account aanmaken' : 'Inloggen';
-    $('auth-intro').textContent = registering
-      ? 'Kies een gebruikersnaam met je bedrijfscode, bijvoorbeeld fdst-naam.'
-      : 'Log in met je bedrijfscode, bijvoorbeeld fdst-thopi.';
-    $('auth-submit').textContent = registering ? 'Registreren' : 'Inloggen';
-    $('auth-switch').textContent = registering ? 'Al een account? Inloggen' : 'Nog geen account? Registreren';
-    $('password').autocomplete = registering ? 'new-password' : 'current-password';
-    showError(authError, '');
-  });
-
   authForm.addEventListener('submit', async (event) => {
     event.preventDefault();
-    event.stopPropagation();
     const username = $('username').value.trim().toLowerCase();
     const password = $('password').value;
     showError(authError, '');
     try {
-      if (registering) {
-        await api('/api/auth/register', { method: 'POST', body: JSON.stringify({ username, password }) });
-        registering = false;
-        $('auth-switch').click();
-        showError(authError, 'Account aangemaakt. Log nu in.');
-        return;
-      }
       const data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
       $('password').value = '';
       showApp(data.user);
@@ -260,22 +263,11 @@
 
   const trialDialog = $('trial-dialog');
 
-  function trialCodeSuggestion() {
-    const parts = $('trial-manager').value.trim().split(/\s+/).filter(Boolean);
-    return suggestTeamCode(parts[0] || '', parts.slice(1).join(' ')).toLowerCase();
-  }
-
-  function refreshTrialPreview() {
-    const prefix = $('trial-prefix').value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
-    const code = $('trial-code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') || trialCodeSuggestion();
-    $('trial-preview').textContent = prefix ? prefix + '-' + (code || '…') : 'sol-…';
-  }
-
   function openTrial() {
     $('trial-form').reset();
+    $('trial-size').value = '11-30';
     $('trial-error').hidden = true;
     $('trial-success').hidden = true;
-    refreshTrialPreview();
     if (typeof trialDialog.showModal === 'function') {
       if (!trialDialog.open) trialDialog.showModal();
     } else trialDialog.setAttribute('open', '');
@@ -290,9 +282,6 @@
   document.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', openTrial));
   $('close-trial').addEventListener('click', closeTrial);
   trialDialog.addEventListener('click', (event) => { if (event.target === trialDialog) closeTrial(); });
-  $('trial-prefix').addEventListener('input', refreshTrialPreview);
-  $('trial-code').addEventListener('input', refreshTrialPreview);
-  $('trial-manager').addEventListener('input', refreshTrialPreview);
 
   $('trial-form').addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -301,18 +290,20 @@
     const submit = event.target.querySelector('.sheet-save');
     if (submit) submit.disabled = true;
     try {
-      const data = await api('/api/auth/trial', { method: 'POST', body: JSON.stringify({
+      const email = $('trial-email').value.trim();
+      await api('/api/public/trial-request', { method: 'POST', body: JSON.stringify({
         company_name: $('trial-company').value.trim(),
-        prefix: $('trial-prefix').value.trim().toLowerCase(),
-        manager_name: $('trial-manager').value.trim(),
-        code: $('trial-code').value,
-        email: $('trial-email').value.trim()
+        registration: $('trial-registration').value.trim(),
+        contact_name: $('trial-contact').value.trim(),
+        email,
+        team_size: $('trial-size').value
       }) });
       const success = $('trial-success');
       success.hidden = false;
-      success.textContent = 'Proefperiode gestart. Log in als ' + data.username + ' met startwachtwoord huischeck.';
-      $('username').value = data.username;
-      showToast('Proefperiode gestart.');
+      success.textContent = 'Aanvraag ontvangen. We nemen binnen één werkdag contact op via ' + email + '.';
+      $('trial-form').reset();
+      $('trial-size').value = '11-30';
+      showToast('Aanvraag verstuurd.');
     } catch (error) {
       showError($('trial-error'), error.message);
     } finally {
@@ -676,7 +667,7 @@
     pill.classList.toggle('full', max > 0 && used >= max);
     if (note) note.textContent = seats.plan === 'Gratis - Partner'
       ? 'Gratis partnerpakket: onbeperkt actieve plekken.'
-      : 'Zet vertrekkende verkopers op Inactief om direct plek vrij te maken voor nieuwe teamleden.';
+      : 'Managers en verkopers tellen allebei mee. Zet een vertrekkend teamlid op Inactief om plek vrij te maken.';
   }
 
   async function loadTeam() {

@@ -247,14 +247,14 @@
 
     .auth-screen { position: fixed; z-index: 2000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(150deg, #0e2d54, #1469d2); }
     .auth-card { width: min(420px, 100%); padding: 26px 24px; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(4, 20, 40, .35); }
-    .auth-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--brand); font-size: 22px; font-weight: 850; }
-    .auth-logo span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 11px; color: #fff; background: var(--brand); font-size: 20px; }
+    .auth-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; color: var(--brand); }
+    .auth-brand-mark { width: 40px; height: 40px; border-radius: 11px; }
+    .auth-brand-name { color: var(--brand); font-size: 22px; font-weight: 850; }
     .auth-card h1 { margin: 0 0 6px; font-size: 19px; }
     .auth-card p { margin: 0 0 16px; color: var(--muted); font-size: 13px; line-height: 1.45; }
     .auth-card label { display: block; margin: 10px 0 5px; color: #34475d; font-size: 12px; font-weight: 750; }
     .auth-card input { width: 100%; height: 46px; padding: 0 12px; border: 1px solid #cbd6e1; border-radius: 11px; font-size: 16px; }
     .auth-submit { width: 100%; min-height: 46px; margin-top: 16px; border: 0; border-radius: 11px; color: #fff; background: var(--brand); font-size: 14px; font-weight: 800; cursor: pointer; }
-    .auth-switch { margin-top: 12px; padding: 0; border: 0; color: var(--brand); background: transparent; font-size: 12px; font-weight: 750; cursor: pointer; }
     .auth-error-block { margin-top: 14px; padding: 12px 14px; border: 1px solid #f5a3a3; border-radius: 11px; color: #8a1c1c; background: #ffe9e9; font-size: 13px; font-weight: 700; line-height: 1.4; word-break: break-word; }
     [hidden] { display: none !important; }
 
@@ -443,13 +443,31 @@
     /* Publieke landingspagina */
     .landing { position: fixed; z-index: 1500; inset: 0; overflow-y: auto; background: #f6f9fc; color: var(--ink); }
     .landing-nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 18px 12px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .95); backdrop-filter: blur(8px); }
-    .landing-brand { display: flex; flex: 1; align-items: center; gap: 10px; color: var(--navy); font-size: 18px; font-weight: 900; }
-    .brand-mark { flex: 0 0 auto; width: 34px; height: 34px; }
+    .landing-brand { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; color: var(--navy); font-size: 18px; font-weight: 900; text-decoration: none; }
+    .brand-mark { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 10px; }
+    .landing-site-link { display: none; color: var(--brand); font-size: 12px; font-weight: 800; text-decoration: none; }
+    .landing-site-link:hover { text-decoration: underline; }
+    @media (min-width: 620px) { .landing-site-link { display: inline; } }
     .landing-login { min-height: 40px; padding: 0 16px; border: 1px solid var(--brand); border-radius: 20px; color: #fff; background: var(--brand); font-size: 13px; font-weight: 800; cursor: pointer; }
     .landing-main { width: min(1080px, 100%); margin: 0 auto; padding: 24px 18px 36px; }
     .landing-kicker { margin: 0 0 10px; color: var(--brand); font-size: 11px; font-weight: 850; letter-spacing: .8px; text-transform: uppercase; }
     .landing-hero h1 { max-width: 24ch; margin: 0 0 14px; color: var(--navy); font-size: clamp(27px, 6vw, 42px); font-weight: 900; line-height: 1.12; letter-spacing: -.5px; }
     .landing-lead { max-width: 64ch; margin: 0 0 20px; color: #4a5c70; font-size: 15px; line-height: 1.6; }
+    .landing-hero { display: grid; gap: 20px; align-items: start; }
+    @media (min-width: 900px) { .landing-hero { grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 36px; } }
+    .landing-link-row { margin: 14px 0 0; font-size: 12.5px; }
+    .landing-link-row a { color: var(--brand); font-weight: 800; text-decoration: none; }
+    .landing-link-row a:hover { text-decoration: underline; }
+    .preview-card { padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 14px 34px rgba(16, 42, 71, .12); }
+    .preview-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .preview-kicker { color: #33465c; font-size: 13.5px; font-weight: 850; }
+    .preview-label { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #882b1e; background: #ffd0c8; font-size: 22px; font-weight: 950; }
+    .preview-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+    .preview-facts span { padding: 5px 9px; border-radius: 9px; color: #4b6073; background: #eff4f9; font-size: 11.5px; font-weight: 750; }
+    .preview-decision { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-radius: 12px; color: #12663c; background: #e7f7ee; }
+    .preview-decision strong { font-size: 13px; font-weight: 850; line-height: 1.3; }
+    .preview-dot { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #22a55b; }
+    .preview-note { margin: 10px 0 0; color: #6b7a89; font-size: 11.5px; line-height: 1.5; }
     .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
     .landing-cta { min-height: 50px; padding: 0 20px; border: 0; border-radius: 12px; color: #fff; background: var(--brand); font-size: 14px; font-weight: 850; cursor: pointer; box-shadow: 0 8px 20px rgba(20, 105, 210, .22); }
     .landing-cta.secondary { color: var(--navy); background: #fff; border: 1px solid var(--line); box-shadow: none; }
@@ -474,6 +492,8 @@
     .plan-card.featured button { color: #fff; background: var(--brand); }
     .plan-note { margin: 14px 0 0; color: #7b8896; font-size: 12px; }
     .landing-foot { padding: 22px 18px calc(24px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); color: #7b8896; font-size: 11.5px; text-align: center; }
+    .landing-foot a { color: var(--brand); font-weight: 800; text-decoration: none; }
+    .landing-foot a:hover { text-decoration: underline; }
     .auth-back { margin: 0 0 12px; padding: 0; border: 0; color: var(--brand); background: transparent; font-size: 12px; font-weight: 750; cursor: pointer; }
 
     /* Pakketplekken en pakketbeheer */
@@ -513,75 +533,88 @@
 <body>
   <div class="landing" id="landing-page">
     <header class="landing-nav">
-      <div class="landing-brand">
-        <svg class="brand-mark" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 3 3 18v23h38V18L22 3Z" fill="#1469d2"/><rect x="11" y="23" width="5.5" height="14" rx="1.6" fill="#c9f1d5"/><rect x="19.2" y="18" width="5.5" height="19" rx="1.6" fill="#fff1b7"/><rect x="27.4" y="26" width="5.5" height="11" rx="1.6" fill="#ffd0c8"/></svg>
+      <a class="landing-brand" href="https://gethuischeck.nl">
+        <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-label="HuisCheck"><rect width="64" height="64" rx="14" fill="#1D4ED8"/><path d="M32 11 11 28h5.5v23h31V28H53L32 11Z" fill="#fff"/><path d="M20 30h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#22c55e"/><path d="M20 33.8h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#84cc16"/><path d="M20 37.6h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#eab308"/><path d="M20 41.4h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#f97316"/><path d="M20 45.2h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#dc2626"/></svg>
         <span>HuisCheck</span>
-      </div>
+      </a>
+      <a class="landing-site-link" href="https://gethuischeck.nl">gethuischeck.nl</a>
       <button class="landing-login" id="landing-login" type="button">Inloggen</button>
     </header>
     <main class="landing-main">
       <section class="landing-hero">
-        <p class="landing-kicker">Voor deur-aan-deur teams in verduurzaming en isolatie</p>
-        <h1>Loop de kansrijkste straten, met energielabel en WOZ-waarde erbij</h1>
-        <p class="landing-lead">HuisCheck combineert de live energielabel-heatmap met de WOZ-waarde van 2024 en de subsidieregels van de gemeente. Zo weet je team bij elke voordeur of een gesprek over isolatie de moeite waard is — naast Briggs &amp; Walkers, zonder dubbele invoer.</p>
-        <div class="landing-actions">
-          <button class="landing-cta" id="landing-trial" type="button">Probeer 14 dagen gratis</button>
-          <button class="landing-cta secondary" id="landing-login-hero" type="button">Inloggen</button>
+        <div class="landing-hero-copy">
+          <p class="landing-kicker">Voor deur-aan-deur teams in isolatie en verduurzaming</p>
+          <h1>Weet bij elke voordeur of een gesprek loont</h1>
+          <p class="landing-lead">HuisCheck laat op de kaart zien welk energielabel een woning heeft, wat de WOZ-waarde is en of de gemeente subsidie geeft. Je team loopt gericht de straten met slechte labels, in plaats van willekeurig aanbellen.</p>
+          <div class="landing-actions">
+            <button class="landing-cta" id="landing-trial" type="button">Probeer 14 dagen gratis</button>
+            <button class="landing-cta secondary" id="landing-login-hero" type="button">Inloggen</button>
+          </div>
+          <ul class="landing-points">
+            <li>Energielabel per woning, van A tot G, direct op de kaart</li>
+            <li>WOZ-waarde 2024 bij het adres</li>
+            <li>Subsidieregels van de gemeente als stoplicht</li>
+            <li>Past naast Briggs &amp; Walkers, zonder dubbele invoer</li>
+          </ul>
+          <p class="landing-link-row"><a href="https://gethuischeck.nl">Lees meer op gethuischeck.nl</a></p>
         </div>
-        <ul class="landing-points">
-          <li>Live energielabel-heatmap per BAG-pand, van A tot G</li>
-          <li>WOZ-waarde 2024 direct bij elk adres</li>
-          <li>Gemeentelijke subsidieregels als stoplicht: groen, geel of rood</li>
-          <li>Dagplanning per gebied die naadloos naast Briggs &amp; Walkers werkt</li>
-        </ul>
+        <aside class="preview-card" aria-label="Voorbeeld van een woning in HuisCheck">
+          <div class="preview-card-head"><span class="preview-kicker">Kerkstraat 24, Alkmaar</span><span class="preview-label">F</span></div>
+          <div class="preview-facts"><span>Bouwjaar 1968</span><span>WOZ € 385.000</span></div>
+          <div class="preview-decision"><span class="preview-dot"></span><strong>Groen: direct subsidie kansrijk</strong></div>
+          <p class="preview-note">Energielabel F, bouwjaar 1968 en WOZ € 385.000 vallen binnen de isolatieregeling van gemeente Alkmaar.</p>
+        </aside>
       </section>
 
       <section class="landing-section">
         <h2>Wat je team onderweg ziet</h2>
-        <p>Alles wat een buitendienstmedewerker nodig heeft om de juiste deur te kiezen, zonder papieren lijsten of losse systemen.</p>
+        <p>Een buitendienstmedewerker hoeft geen lijsten meer te vergelijken. De kaart zegt waar het werk zit.</p>
         <div class="feature-grid">
-          <article class="feature-card"><strong>Energielabel-heatmap</strong><span>De kaart kleurt elke woning op energielabel, zodat slecht geïsoleerde panden direct opvallen.</span></article>
-          <article class="feature-card"><strong>WOZ-check 2024</strong><span>De WOZ-waarde met peildatum 1 januari 2024 komt rechtstreeks uit het WOZ-waardeloket.</span></article>
-          <article class="feature-card"><strong>Subsidie-stoplicht</strong><span>Per gemeente eigen regels voor energielabel, bouwjaar, oppervlakte en WOZ-grens, met maatwerkregels.</span></article>
-          <article class="feature-card"><strong>Past bij je werkwijze</strong><span>Adressen, labels en notities sluiten aan op de route die je team al met Briggs &amp; Walkers loopt.</span></article>
+          <article class="feature-card"><strong>Energielabel op de kaart</strong><span>Elke woning kleurt op label. Straten met F en G zie je meteen.</span></article>
+          <article class="feature-card"><strong>WOZ-waarde 2024</strong><span>De waarde met peildatum 1 januari 2024 komt uit het WOZ-waardeloket.</span></article>
+          <article class="feature-card"><strong>Subsidieregels per gemeente</strong><span>Stel de grens in en zie groen, geel of rood bij elk adres.</span></article>
+          <article class="feature-card"><strong>Werkt naast Briggs &amp; Walkers</strong><span>Je team houdt dezelfde route en vult geen dubbele lijsten in.</span></article>
         </div>
       </section>
 
       <section class="landing-section" id="landing-plans">
         <h2>Team Pakketten</h2>
-        <p>Betaal per team, niet per gebruiker. Vertrekt er een verkoper of komt er iemand bij? Wissel binnen je pakket zonder je contract te wijzigen.</p>
+        <p>Eén pakket per team. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen.</p>
         <div class="plan-grid">
           <article class="plan-card">
             <h3>Starter</h3>
-            <p class="plan-seats">tot 10 actieve verkopers</p>
+            <p class="plan-seats">Tot 10 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 49 <span>/ maand</span></p>
             <button type="button" data-plan="Starter 10">Probeer 14 dagen gratis</button>
           </article>
           <article class="plan-card featured">
             <h3>Groei</h3>
-            <p class="plan-seats">tot 30 actieve verkopers</p>
+            <p class="plan-seats">Tot 30 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 119 <span>/ maand</span></p>
             <button type="button" data-plan="Groei 30">Probeer 14 dagen gratis</button>
           </article>
           <article class="plan-card">
             <h3>Scale</h3>
-            <p class="plan-seats">tot 75 actieve verkopers</p>
+            <p class="plan-seats">Tot 75 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 249 <span>/ maand</span></p>
             <button type="button" data-plan="Scale 75">Probeer 14 dagen gratis</button>
           </article>
         </div>
-        <p class="plan-note">Onbeperkt managers per pakket · 14 dagen gratis · maandelijks opzegbaar · geen kosten per gebruiker.</p>
+        <p class="plan-note">14 dagen gratis · maandelijks opzegbaar · alle actieve teamleden tellen mee, managers én verkopers.</p>
       </section>
     </main>
-    <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming</footer>
+    <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming · <a href="https://gethuischeck.nl">gethuischeck.nl</a></footer>
   </div>
 
   <div class="auth-screen" id="auth-screen" hidden>
     <div class="auth-card">
       <button class="auth-back" id="auth-back" type="button">← Terug</button>
-      <div class="auth-logo"><span>H</span> HuisCheck</div>
+      <div class="auth-logo">
+        <svg class="brand-mark auth-brand-mark" viewBox="0 0 64 64" role="img" aria-label="HuisCheck"><rect width="64" height="64" rx="14" fill="#1D4ED8"/><path d="M32 11 11 28h5.5v23h31V28H53L32 11Z" fill="#fff"/><path d="M20 30h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#22c55e"/><path d="M20 33.8h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#84cc16"/><path d="M20 37.6h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#eab308"/><path d="M20 41.4h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#f97316"/><path d="M20 45.2h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#dc2626"/></svg>
+        <span class="auth-brand-name">HuisCheck</span>
+      </div>
       <h1 id="auth-title">Inloggen</h1>
-      <p id="auth-intro">Log in met je bedrijfscode, bijvoorbeeld fdst-thopi.</p>
+      <p id="auth-intro">Log in met je bedrijfscode. Je account wordt door de manager van je bedrijf aangemaakt.</p>
       <form id="auth-form" method="post" novalidate>
         <label for="username">Gebruikersnaam</label>
         <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" inputmode="text" placeholder="fdst-naam" required>
@@ -590,7 +623,6 @@
         <button class="auth-submit" id="auth-submit" type="submit">Inloggen</button>
       </form>
       <div class="auth-error-block" id="auth-error" role="alert" hidden></div>
-      <button class="auth-switch" id="auth-switch" type="button">Nog geen account? Registreren</button>
     </div>
   </div>
 
@@ -622,7 +654,7 @@
 
         <section class="portal-card wide team-card">
           <div class="section-head"><div><h2>Teamleden</h2><p>Beheer rollen en toegang van je team.</p></div><button class="portal-button primary" id="team-add" type="button">+ Teamlid toevoegen</button></div>
-          <div class="seat-bar"><span class="seat-pill" id="seat-counter">—</span><p class="seat-note">Zet vertrekkende verkopers op Inactief om direct plek vrij te maken voor nieuwe teamleden.</p></div>
+          <div class="seat-bar"><span class="seat-pill" id="seat-counter">—</span><p class="seat-note" id="seat-note">Managers en verkopers tellen allebei mee. Zet een vertrekkend teamlid op Inactief om plek vrij te maken.</p></div>
           <div id="team-rows" class="team-groups"></div><p class="portal-error" id="team-error" hidden></p>
         </section>
 
@@ -753,21 +785,22 @@
         <button class="dialog-close" id="close-trial" type="button" aria-label="Sluiten">×</button>
       </header>
       <div class="sheet-body">
+        <p class="dialog-description">Vraag een proefperiode aan. Een manager van HuisCheck neemt contact op, maakt je bedrijf aan en zet je team klaar.</p>
         <label class="field-label" for="trial-company">Bedrijfsnaam</label>
         <input id="trial-company" autocomplete="organization" placeholder="Bijv. Solisolatie B.V." required>
+        <label class="field-label" for="trial-registration">KvK-nummer of website</label>
+        <input id="trial-registration" autocomplete="off" autocapitalize="none" placeholder="Bijv. 81234567 of solisolatie.nl" required>
         <div class="sheet-pair">
-          <div><label class="field-label" for="trial-prefix">Gewenste prefix</label><input id="trial-prefix" autocomplete="off" autocapitalize="none" placeholder="Bijv. sol" required></div>
-          <div><label class="field-label" for="trial-code">Managercode</label><input id="trial-code" autocomplete="off" autocapitalize="characters" placeholder="Bijv. THOPI"></div>
+          <div><label class="field-label" for="trial-contact">Contactpersoon</label><input id="trial-contact" autocomplete="name" placeholder="Bijv. Thomas Prins" required></div>
+          <div><label class="field-label" for="trial-size">Teamgrootte</label><select id="trial-size"><option value="1-10">1 tot 10 teamleden</option><option value="11-30">11 tot 30 teamleden</option><option value="31-75">31 tot 75 teamleden</option><option value="75+">Meer dan 75 teamleden</option></select></div>
         </div>
-        <label class="field-label" for="trial-manager">Naam manager</label>
-        <input id="trial-manager" autocomplete="name" placeholder="Bijv. Thomas Prins" required>
-        <label class="field-label" for="trial-email">E-mailadres</label>
+        <label class="field-label" for="trial-email">Werk e-mailadres</label>
         <input id="trial-email" type="email" autocomplete="email" placeholder="naam@bedrijf.nl" required>
-        <p class="planner-member-hint">Proefperiode met 30 actieve plekken. Je logt in als <strong id="trial-preview">sol-…</strong> met startwachtwoord <strong>huischeck</strong>.</p>
+        <p class="planner-member-hint">Je hoort binnen één werkdag van ons. We maken geen account aan zonder jouw akkoord.</p>
         <p class="portal-error" id="trial-error" hidden></p>
         <p class="trial-success" id="trial-success" hidden></p>
       </div>
-      <footer class="sheet-foot"><button class="sheet-save" type="submit">Start proefperiode</button></footer>
+      <footer class="sheet-foot"><button class="sheet-save" type="submit">Aanvraag versturen</button></footer>
     </form>
   </dialog>
   <dialog id="team-dialog" aria-labelledby="team-dialog-title">

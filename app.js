@@ -11,6 +11,12 @@
   const WARMTE_MODES = ['Standaard', 'Bouwjaar', 'Energielabel'];
   let serverRules = [];
   let sessionUser = null;
+
+  // Eén actief apparaat: een 401 stuurt de gebruiker terug naar het inlogscherm.
+  function noteAuthStatus(response) {
+    if (!response || response.status !== 401) return;
+    window.dispatchEvent(new CustomEvent('huischeck:session-revoked'));
+  }
   const DEFAULT_STYLE = { fillColor: '#14919B', fillOpacity: 0.75, color: '#0B4F6C', weight: 1.5, bubblingMouseEvents: false };
   const HEAT_STYLES = {
     old: { fillColor: '#e1573c', fillOpacity: 0.8, color: '#9c341f', weight: 1.5 },
@@ -1076,6 +1082,7 @@
       try { key = localStorage.getItem(EP_KEY) || ''; } catch (_) { /* opslag kan uitgeschakeld zijn */ }
       if (key) headers['X-EP-Online-Key'] = key;
       const response = await fetch('/api/energielabel?' + params.toString(), { headers, cache: 'no-store' });
+      noteAuthStatus(response);
       const responseText = await response.text();
       if (requestId !== labelRequestId) return;
 
@@ -1322,6 +1329,7 @@
   async function loadAllRules() {
     try {
       const response = await fetch('/api/rules', { cache: 'no-store' });
+      noteAuthStatus(response);
       if (!response.ok) return;
       const data = await response.json();
       serverRules = (data.rules || []).map((rule) => ({
@@ -1535,6 +1543,7 @@
         cache: 'no-store',
         signal: AbortSignal.timeout(15000)
       });
+      noteAuthStatus(response);
       let label = '';
       if (response.status === 200) {
         const text = await response.text();
@@ -1907,6 +1916,7 @@
     const requestId = ++regionStatsRequestId;
     try {
       const response = await fetch('/api/visits', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      noteAuthStatus(response);
       if (!response.ok) return;
       const data = await response.json();
       if (requestId !== regionStatsRequestId) return;
@@ -2023,6 +2033,7 @@
     try {
       const params = new URLSearchParams({ nummeraanduidingId: house.nummeraanduidingId });
       const response = await fetch('/api/woz?' + params.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      noteAuthStatus(response);
       if (!response.ok) throw new Error('WOZ ' + response.status);
       const data = await response.json();
       if (requestId !== wozRequestId) return;
