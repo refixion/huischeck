@@ -255,6 +255,8 @@
       neighbourhood: String(doc.buurtnaam || '').trim(),
       neighbourhoodCode: String(doc.buurtcode || '').trim(),
       usage: String(doc.gebruiksdoel || '').trim(),
+      area: Number(doc.oppervlakte || doc.oppervlakte_m2 || doc.oppervlakte_vbo) > 0
+        ? Number(doc.oppervlakte || doc.oppervlakte_m2 || doc.oppervlakte_vbo) : null,
       nummeraanduidingId: String(doc.nummeraanduiding_id || doc.nummeraanduidingId || '').trim(),
       lat: Number(lat),
       lng: Number(lng),
@@ -637,6 +639,7 @@
       postcode: best.postcode || '',
       woonplaatsnaam: best.woonplaats || '',
       gebruiksdoel: best.gebruiksdoel || '',
+      oppervlakte: best.oppervlakte || best.oppervlakte_m2 || best.oppervlakte_vbo || '',
       pandidentificatie: best.pandidentificatie || pandId,
       centroide_ll: Array.isArray(coords) && coords.length >= 2 ? 'POINT(' + Number(coords[0]) + ' ' + Number(coords[1]) + ')' : ''
     };
@@ -1174,7 +1177,11 @@
     const max = formatEuro(Number(rule.max_woz_2024) || 0);
     const green = (rule.green_labels || []).join(', ') || 'geen';
     const yellow = (rule.yellow_labels || []).join(', ') || 'geen';
-    return `${rule.gemeentenaam}: WOZ 2024 ≤ ${max}. Groen bij label ${green}. Geel bij label ${yellow} (min. 2 slecht geïsoleerde bouwdelen vereist).`;
+    const red = (rule.red_labels || []).join(', ') || 'geen';
+    const custom = (rule.custom_rules || []).filter((entry) => entry.enabled !== false && entry.conditions?.length)
+      .map((entry) => entry.name + ': ' + entry.conditions.map((condition) => condition.variable + ' ' + condition.operator + ' ' + condition.value).join(' EN ')
+        + ' → anders ' + (entry.fallback_status === 'red' ? 'rood' : 'geel'));
+    return `${rule.gemeentenaam}: WOZ ≤ ${max} (overschrijding ${rule.max_woz_action === 'yellow' ? 'geel' : 'rood'}). Groen: ${green}. Geel: ${yellow}. Rood: ${red}.${custom.length ? ' Maatwerk: ' + custom.join(' · ') : ''}`;
   }
 
   function openRules(initialName) {
@@ -1215,6 +1222,80 @@
     }
   });
 
+  function customConditionMatches(condition, house, label, woz) {
+    const variable = String(condition.variable || '');
+    const raw = variable === 'woz' ? woz
+      : variable === 'bouwjaar' ? house.buildingYear
+        : variable === 'label' ? label
+          : variable === 'oppervlakte' ? house.area
+            : variable === 'woningtype' ? String(house.usage || '') : null;
+    const expected = condition.value;
+    const numeric = ['woz', 'bouwjaar', 'oppervlakte'].includes(variable);
+    const labelRank = (value) => {
+      const match = String(value || '').trim().toUpperCase().match(/^([A-G])(\+{0,4})?$/);
+      if (!match) return NaN;
+      const grade = 'ABCDEFG'.indexOf(match[1]) + 1;
+      return Math.max(0.5, grade - (match[2] || '').length * 0.25);
+    };
+    const comparable = (value) => {
+      if (numeric) return value === null || value === undefined || String(value).trim() === '' ? NaN : Number(value);
+      if (variable === 'label') return labelRank(value);
+      return String(value || '').trim().toLowerCase();
+    };
+    const actual = comparable(raw);
+    const wanted = comparable(expected);
+    if (condition.operator === 'lt') return Number.isFinite(actual) && Number.isFinite(wanted) && actual < wanted;
+    if (condition.operator === 'gt') return Number.isFinite(actual) && Number.isFinite(wanted) && actual > wanted;
+    if (condition.operator === 'eq') {
+      return numeric || variable === 'label'
+        ? Number.isFinite(actual) && Number.isFinite(wanted) && actual === wanted
+        : actual !== '' && actual === wanted;
+    }
+    if (condition.operator === 'in') {
+      const values = String(expected || '').split(/[;,]/).map((value) => comparable(value)).filter((value) => value !== '' && value !== null);
+      return values.some((value) => numeric || variable === 'label'
+        ? Number.isFinite(actual) && Number.isFinite(value) && actual === value
+        : actual === value);
+    }
+    return false;
+  }
+
+  function evaluateMunicipalStatus(rule, house, label, woz) {
+    const severity = { gray: -1, green: 0, yellow: 1, red: 2 };
+    let color = 'gray';
+    let status = 'Check gemeenteregels';
+    const max = Number(rule.max_woz_2024);
+    const greens = (rule.green_labels || []).map((value) => String(value).toUpperCase());
+    const yellows = (rule.yellow_labels || []).map((value) => String(value).toUpperCase());
+    const reds = (rule.red_labels || []).map((value) => String(value).toUpperCase());
+    if (Number.isFinite(woz) && Number.isFinite(max) && woz > max) {
+      color = rule.max_woz_action === 'yellow' ? 'yellow' : 'red';
+      status = color === 'yellow'
+        ? 'Let op: WOZ boven ' + formatEuro(max)
+        : 'Afgewezen: WOZ boven ' + formatEuro(max);
+    }
+    if (label && reds.includes(label) && severity.red > severity[color]) {
+      color = 'red';
+      status = 'Afgewezen: energielabel uitgesloten';
+    } else if (label && yellows.includes(label) && severity.yellow > severity[color]) {
+      color = 'yellow';
+      status = 'Let op: Check 2 slecht geïsoleerde bouwdelen';
+    } else if (label && greens.includes(label) && severity.green > severity[color]) {
+      color = 'green';
+      status = 'Subsidie kansrijk';
+    }
+    (rule.custom_rules || []).forEach((custom) => {
+      if (custom.enabled === false || !Array.isArray(custom.conditions) || !custom.conditions.length) return;
+      const passed = custom.conditions.every((condition) => customConditionMatches(condition, house, label, woz));
+      const outcome = passed ? 'green' : (custom.fallback_status === 'red' ? 'red' : 'yellow');
+      if (severity[outcome] > severity[color]) {
+        color = outcome;
+        status = passed ? 'Groen: ' + custom.name : (outcome === 'red' ? 'Afgewezen: ' + custom.name : 'Geel: ' + custom.name);
+      }
+    });
+    return { color, status };
+  }
+
   function renderInsights() {
     insightBadges.replaceChildren();
     const traffic = document.getElementById('traffic-status');
@@ -1228,24 +1309,9 @@
     const rule = serverRules.find((entry) => entry.gemeentenaam.trim().toLowerCase() === name.toLowerCase());
     const showRules = () => openRules(name);
     if (rule) {
-      const max = Number(rule.max_woz_2024);
-      const label = currentLabel().toUpperCase();
-      const greens = (rule.green_labels || []).map((x) => String(x).toUpperCase());
-      const yellows = (rule.yellow_labels || []).map((x) => String(x).toUpperCase());
-      let color = 'gray';
-      let status = 'Check gemeenteregels';
-      if (Number.isFinite(woz) && Number.isFinite(max) && woz > max) {
-        color = 'red';
-        status = 'Geen subsidie: WOZ boven ' + formatEuro(max);
-      } else if (yellows.includes(label)) {
-        color = 'yellow';
-        status = 'Let op: Check 2 slecht geïsoleerde bouwdelen';
-      } else if (greens.includes(label)) {
-        color = 'green';
-        status = 'Subsidie kansrijk';
-      }
-      dot.className = 'traffic-dot dot-' + color;
-      text.textContent = status;
+      const result = evaluateMunicipalStatus(rule, house, currentLabel().toUpperCase(), woz);
+      dot.className = 'traffic-dot dot-' + result.color;
+      text.textContent = result.status;
       traffic.hidden = false;
       document.getElementById('traffic-button').onclick = showRules;
     } else {
@@ -1253,6 +1319,8 @@
     }
     if (rentalHint) addBadge(rentalHint.text, 'badge-amber', rentalHint.title);
   }
+
+  let regionStatsRequestId = 0;
 
   async function loadAllRules() {
     try {
@@ -1262,8 +1330,11 @@
       serverRules = (data.rules || []).map((rule) => ({
         gemeentenaam: rule.gemeentenaam,
         max_woz_2024: rule.max_woz_2024,
+        max_woz_action: rule.max_woz_action || 'red',
         green_labels: rule.green_labels || [],
-        yellow_labels: rule.yellow_labels || []
+        yellow_labels: rule.yellow_labels || [],
+        red_labels: rule.red_labels || [],
+        custom_rules: rule.custom_rules || []
       }));
       renderInsights();
     } catch (_) { /* offline */ }
@@ -1271,18 +1342,20 @@
 
   window.addEventListener('huischeck:session', (event) => {
     sessionUser = event.detail.user;
+    regionStatsRequestId += 1;
+    regionStatsLoading = false;
     if (sessionUser) {
       loadAllRules();
       regionStats = new Map();
-      regionStatsLoading = false;
       loadRegionStats();
     } else {
       serverRules = [];
       regionStats = new Map();
-      regionStatsLoading = false;
     }
     renderInsights();
   });
+
+  window.addEventListener('huischeck:planning-changed', () => loadRegionStats(true));
 
   // Vanuit het Managerportaal: woonplaats op de kaart tonen.
   window.addEventListener('huischeck:focus-region', (event) => {
@@ -1621,7 +1694,7 @@
   }
 
   // Kansscore 0-100: slechte of ontbrekende labels verhogen de kans,
-  // en eerder of recenter bezoek door het team verlaagt de kans.
+  // terwijl bezoeken en geplande blokken de kans op onbewerkt werk verlagen.
   function regionScore(name) {
     const entry = regionEntry(name);
     const labels = regionLabels(name);
@@ -1629,6 +1702,7 @@
     const missing = Number(labels.unknown || 0);
     const sample = known + missing;
     const visits = Number(entry?.visits || 0);
+    const planned = Number(entry?.planned || 0);
     const lastVisit = entry?.lastVisit ? Date.parse(entry.lastVisit) : 0;
     const days = lastVisit ? (Date.now() - lastVisit) / 86400000 : Infinity;
     let score = 58;
@@ -1642,6 +1716,7 @@
       if (days <= 60) score -= 12;
       else if (days <= 180) score -= 6;
     }
+    score -= Math.min(20, planned * 8);
     return Math.max(0, Math.min(100, Math.round(score)));
   }
 
@@ -1728,15 +1803,22 @@
     const labels = regionLabels(name);
     const score = regionScore(name);
     const visits = Number(entry?.visits || 0);
+    const planned = Number(entry?.planned || 0);
+    const plannedDate = entry?.lastPlanned
+      ? new Date(entry.lastPlanned + 'T12:00:00').toLocaleDateString('nl-NL') : '';
     regionCardName.textContent = name || 'Woonplaats';
     regionCardPlace.textContent = entry?.gemeente || 'Gemeente onbekend';
     regionCardScore.textContent = score + '%';
     regionCardScore.className = 'region-score ' + scoreClass(score);
     regionCardBand.textContent = 'Kansrijk: ' + regionBand(score);
     regionCardLabels.textContent = dominantLabelText(labels) + ' (' + labelSummary(labels) + ')';
-    regionCardVisits.textContent = visits
+    const visitSummary = visits
       ? 'Bezocht: ' + visits + '× door het team · laatst ' + relativeDays(entry.lastVisit)
       : 'Nog niet bezocht door het team';
+    const planningSummary = planned
+      ? 'Gepland: ' + planned + ' blok' + (planned === 1 ? '' : 'ken') + (plannedDate ? ' · t/m ' + plannedDate : '')
+      : 'Geen toekomstige planning';
+    regionCardVisits.textContent = visitSummary + ' · ' + planningSummary;
     regionCard.hidden = false;
     if (!entry?.gemeente && selectedRegionLayer) {
       const center = selectedRegionLayer.getBounds().getCenter();
@@ -1822,13 +1904,15 @@
     if (selectedRegionName && selectedRegionLayer) renderRegionCard(selectedRegionName);
   }
 
-  async function loadRegionStats() {
-    if (!sessionUser || regionStatsLoading) return;
+  async function loadRegionStats(force = false) {
+    if (!sessionUser || (regionStatsLoading && !force)) return;
     regionStatsLoading = true;
+    const requestId = ++regionStatsRequestId;
     try {
       const response = await fetch('/api/visits', { headers: { Accept: 'application/json' }, cache: 'no-store' });
       if (!response.ok) return;
       const data = await response.json();
+      if (requestId !== regionStatsRequestId) return;
       regionStats = new Map();
       (data.regions || []).forEach((entry) => {
         const key = regionKey(entry.woonplaats);
@@ -1838,7 +1922,7 @@
     } catch (_) {
       /* het regio-overzicht werkt ook zonder bezoeklog */
     } finally {
-      regionStatsLoading = false;
+      if (requestId === regionStatsRequestId) regionStatsLoading = false;
     }
   }
 

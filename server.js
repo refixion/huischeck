@@ -255,12 +255,40 @@ async function authHandler(request, response, url) {
   sendJson(response, 404, { error: 'Onbekende authenticatieroute.' });
 }
 
+function normalizeCustomRules(value) {
+  const allowedVariables = new Set(['woz', 'bouwjaar', 'label', 'oppervlakte', 'woningtype']);
+  const allowedOperators = new Set(['lt', 'gt', 'eq', 'in']);
+  if (!Array.isArray(value)) return [];
+  return value.slice(0, 20).map((rule) => {
+    const conditions = (Array.isArray(rule?.conditions) ? rule.conditions : []).slice(0, 8)
+      .filter((condition) => allowedVariables.has(String(condition?.variable || ''))
+        && allowedOperators.has(String(condition?.operator || ''))
+        && String(condition?.value ?? '').trim())
+      .map((condition) => ({
+        variable: String(condition.variable),
+        operator: String(condition.operator),
+        value: String(condition.value).trim().slice(0, 160)
+      }));
+    return {
+      id: String(rule?.id || crypto.randomUUID()).slice(0, 80),
+      name: String(rule?.name || '').trim().slice(0, 80),
+      enabled: rule?.enabled !== false,
+      fallback_status: rule?.fallback_status === 'red' ? 'red' : 'yellow',
+      conditions
+    };
+  }).filter((rule) => rule.name && rule.conditions.length);
+}
+
 async function rulesHandler(request, response, url, user) {
   if (!requireRole(user, ['manager', 'owner'])) { sendJson(response, 403, { error: 'Alleen managers en owners.' }); return; }
-  const companyId = String(url.searchParams.get('companyId') || user.company_id);
+  let companyId = String(url.searchParams.get('companyId') || user.company_id);
   if (!requireRole(user, ['owner'])) companyId = user.company_id;
   if (request.method === 'GET') {
-    const rows = await db('municipal_rules', { company_id: 'eq.' + companyId, select: 'id,gemeentenaam,max_woz_2024,green_labels,yellow_labels', order: 'gemeentenaam.asc' });
+    const rows = await db('municipal_rules', {
+      company_id: 'eq.' + companyId,
+      select: 'id,gemeentenaam,max_woz_2024,max_woz_action,green_labels,yellow_labels,red_labels,custom_rules',
+      order: 'gemeentenaam.asc'
+    });
     sendJson(response, 200, { rules: rows });
     return;
   }
@@ -273,14 +301,35 @@ async function rulesHandler(request, response, url, user) {
   }
   if (request.method === 'POST') {
     const body = await readBody(request);
-    const gemeentenaam = String(body.gemeentenaam || '').trim();
+    const gemeentenaam = String(body.gemeentenaam || '').trim().slice(0, 120);
     const max = Number(body.max_woz_2024);
-    const green = Array.isArray(body.green_labels) ? body.green_labels.filter((x) => /^[A-G]$/i.test(String(x))).map((x) => String(x).toUpperCase()) : [];
-    const yellow = Array.isArray(body.yellow_labels) ? body.yellow_labels.filter((x) => /^[A-G]$/i.test(String(x))).map((x) => String(x).toUpperCase()) : [];
-    if (!gemeentenaam || !Number.isFinite(max) || max < 1) { sendJson(response, 400, { error: 'Vul gemeente en maximum WOZ in.' }); return; }
-    const payload = { gemeentenaam, max_woz_2024: Math.round(max), green_labels: green, yellow_labels: yellow, updated_at: new Date().toISOString() };
-    if (body.id) await db('municipal_rules', { id: 'eq.' + String(body.id), company_id: 'eq.' + companyId, method: 'patch', body: JSON.stringify(payload) });
-    else await db('municipal_rules', { columns: 'company_id,gemeentenaam,max_woz_2024,green_labels,yellow_labels', values: JSON.stringify([{ company_id: companyId, ...payload }]) });
+    const rawLabels = (values) => Array.isArray(values)
+      ? Array.from(new Set(values.filter((x) => /^[A-G]$/i.test(String(x))).map((x) => String(x).toUpperCase())))
+      : [];
+    const red = rawLabels(body.red_labels);
+    const yellow = rawLabels(body.yellow_labels).filter((label) => !red.includes(label));
+    const green = rawLabels(body.green_labels).filter((label) => !red.includes(label) && !yellow.includes(label));
+    const maxAction = body.max_woz_action === 'yellow' ? 'yellow' : 'red';
+    const customRules = normalizeCustomRules(body.custom_rules);
+    if (!gemeentenaam || !Number.isFinite(max) || max < 1) { sendJson(response, 400, { error: 'Vul gemeente en een geldig maximum WOZ in.' }); return; }
+    const payload = {
+      gemeentenaam,
+      max_woz_2024: Math.round(max),
+      max_woz_action: maxAction,
+      green_labels: green,
+      yellow_labels: yellow,
+      red_labels: red,
+      custom_rules: customRules,
+      updated_at: new Date().toISOString()
+    };
+    if (body.id) {
+      await db('municipal_rules', { id: 'eq.' + String(body.id), company_id: 'eq.' + companyId, method: 'patch', body: JSON.stringify(payload) });
+    } else {
+      await db('municipal_rules', {
+        columns: 'company_id,gemeentenaam,max_woz_2024,max_woz_action,green_labels,yellow_labels,red_labels,custom_rules',
+        values: JSON.stringify([{ company_id: companyId, ...payload }])
+      });
+    }
     sendJson(response, 200, { ok: true });
     return;
   }
@@ -291,25 +340,44 @@ async function rulesHandler(request, response, url, user) {
 // en de sectie "Bezochte regio's & plaatsen" in het Managerportaal.
 async function visitsHandler(request, response, url, user) {
   if (request.method === 'GET') {
-    const rows = await db('visits', {
-      company_id: 'eq.' + user.company_id,
-      select: 'woonplaats,gemeente,label,visited_at',
-      order: 'visited_at.desc',
-      limit: '3000'
-    });
+    const [rows, blocks] = await Promise.all([
+      db('visits', {
+        company_id: 'eq.' + user.company_id,
+        select: 'woonplaats,gemeente,label,visited_at',
+        order: 'visited_at.desc',
+        limit: '3000'
+      }),
+      db('planning_blocks', {
+        company_id: 'eq.' + user.company_id,
+        block_date: 'gte.' + new Date().toISOString().slice(0, 10),
+        select: 'location_name,map_region,municipality,location_type,block_date',
+        limit: '1000'
+      })
+    ]);
     const regions = new Map();
+    const getRegion = (name, municipality = '') => {
+      const title = String(name || '').trim();
+      if (!title) return null;
+      const key = title.toLowerCase();
+      const entry = regions.get(key) || { woonplaats: title, gemeente: '', visits: 0, planned: 0, lastVisit: '', lastPlanned: '', labels: {} };
+      if (!entry.gemeente && municipality) entry.gemeente = String(municipality);
+      regions.set(key, entry);
+      return entry;
+    };
     rows.forEach((row) => {
-      const name = String(row.woonplaats || '').trim();
-      if (!name) return;
-      const key = name.toLowerCase();
-      const entry = regions.get(key) || { woonplaats: name, gemeente: '', visits: 0, lastVisit: '', labels: {} };
+      const entry = getRegion(row.woonplaats, row.gemeente);
+      if (!entry) return;
       entry.visits += 1;
-      if (!entry.gemeente && row.gemeente) entry.gemeente = String(row.gemeente);
       if (!entry.lastVisit) entry.lastVisit = row.visited_at;
       const label = String(row.label || '').trim().toUpperCase();
       const group = /^A(\+{1,4})?$/.test(label) ? 'A' : /^[B-G]$/.test(label) ? label : 'unknown';
       entry.labels[group] = (entry.labels[group] || 0) + 1;
-      regions.set(key, entry);
+    });
+    blocks.forEach((block) => {
+      const entry = getRegion(block.map_region || block.location_name, block.municipality);
+      if (!entry) return;
+      entry.planned += 1;
+      if (!entry.lastPlanned || block.block_date > entry.lastPlanned) entry.lastPlanned = block.block_date;
     });
     sendJson(response, 200, { regions: Array.from(regions.values()) });
     return;
@@ -341,11 +409,141 @@ async function visitsHandler(request, response, url, user) {
   sendJson(response, 405, { error: 'Methode niet toegestaan.' });
 }
 
+async function planningHandler(request, response, url, user) {
+  if (!requireRole(user, ['manager', 'owner'])) { sendJson(response, 403, { error: 'Alleen managers en owners.' }); return; }
+  if (request.method === 'GET') {
+    const cutoff = new Date(Date.now() - 14 * 86400000).toISOString().slice(0, 10);
+    const blocks = await db('planning_blocks', {
+      company_id: 'eq.' + user.company_id,
+      block_date: 'gte.' + cutoff,
+      select: 'id,location_name,location_type,map_region,municipality,block_date,period,created_at',
+      order: 'block_date.asc',
+      limit: '300'
+    });
+    if (!blocks.length) { sendJson(response, 200, { blocks: [] }); return; }
+    const blockIds = blocks.map((block) => block.id);
+    const assignments = await db('planning_block_assignments', {
+      block_id: 'in.(' + blockIds.join(',') + ')',
+      select: 'block_id,user_id'
+    });
+    const userIds = Array.from(new Set(assignments.map((assignment) => assignment.user_id)));
+    const members = userIds.length ? await db('users', {
+      id: 'in.(' + userIds.join(',') + ')',
+      company_id: 'eq.' + user.company_id,
+      select: 'id,username,role,assigned_blocks_count,streak_days'
+    }) : [];
+    const memberById = new Map(members.map((member) => [member.id, member]));
+    const assignedByBlock = new Map();
+    assignments.forEach((assignment) => {
+      const member = memberById.get(assignment.user_id);
+      if (!member) return;
+      const list = assignedByBlock.get(assignment.block_id) || [];
+      list.push(member);
+      assignedByBlock.set(assignment.block_id, list);
+    });
+    sendJson(response, 200, { blocks: blocks.map((block) => ({ ...block, members: assignedByBlock.get(block.id) || [] })) });
+    return;
+  }
+  if (request.method === 'POST') {
+    const body = await readBody(request);
+    const locationName = String(body.location_name || '').trim().slice(0, 120);
+    const locationType = String(body.location_type || 'woonplaats');
+    const mapRegion = String(body.map_region || locationName).trim().slice(0, 120);
+    const municipality = String(body.municipality || '').trim().slice(0, 120);
+    const blockDate = String(body.block_date || '');
+    const period = String(body.period || '');
+    const memberIds = Array.from(new Set(Array.isArray(body.member_ids) ? body.member_ids.map((id) => String(id)) : []));
+    const date = new Date(blockDate + 'T00:00:00.000Z');
+    if (!locationName || !mapRegion || !['woonplaats', 'wijk', 'gemeente'].includes(locationType)
+      || !/^\d{4}-\d{2}-\d{2}$/.test(blockDate) || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== blockDate
+      || !['morning', 'afternoon', 'full_day'].includes(period) || !memberIds.length || memberIds.length > 30) {
+      sendJson(response, 400, { error: 'Vul een geldig gebied, datum, blok en minimaal één teamlid in.' });
+      return;
+    }
+    const members = await db('users', {
+      id: 'in.(' + memberIds.join(',') + ')',
+      company_id: 'eq.' + user.company_id,
+      select: 'id,role,active'
+    });
+    if (members.length !== memberIds.length || members.some((member) => !member.active || member.role === 'owner')) {
+      sendJson(response, 400, { error: 'Kies alleen actieve reps of managers van je eigen bedrijf.' });
+      return;
+    }
+    const created = await db('planning_blocks', {
+      columns: 'company_id,created_by,location_name,location_type,map_region,municipality,block_date,period',
+      values: JSON.stringify([{
+        company_id: user.company_id,
+        created_by: user.id,
+        location_name: locationName,
+        location_type: locationType,
+        map_region: mapRegion,
+        municipality,
+        block_date: blockDate,
+        period
+      }]),
+      select: 'id'
+    });
+    try {
+      await db('planning_block_assignments', {
+        columns: 'block_id,user_id',
+        values: JSON.stringify(memberIds.map((userId) => ({ block_id: created[0].id, user_id: userId })))
+      });
+    } catch (error) {
+      await db('planning_blocks', { id: 'eq.' + created[0].id, company_id: 'eq.' + user.company_id, method: 'delete' }).catch(() => {});
+      throw error;
+    }
+    sendJson(response, 201, { ok: true, id: created[0].id });
+    return;
+  }
+  if (request.method === 'DELETE') {
+    const id = String(url.searchParams.get('id') || '');
+    if (!id) { sendJson(response, 400, { error: 'Geen dagblok opgegeven.' }); return; }
+    const rows = await db('planning_blocks', { id: 'eq.' + id, company_id: 'eq.' + user.company_id, select: 'id', limit: '1' });
+    if (!rows.length) { sendJson(response, 404, { error: 'Dagblok niet gevonden.' }); return; }
+    await db('planning_blocks', { id: 'eq.' + id, company_id: 'eq.' + user.company_id, method: 'delete' });
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  sendJson(response, 405, { error: 'Methode niet toegestaan.' });
+}
+
 async function teamHandler(request, response, url, user) {
   if (!requireRole(user, ['manager', 'owner'])) { sendJson(response, 403, { error: 'Alleen managers en owners.' }); return; }
   if (request.method === 'GET') {
-    const rows = await db('users', { company_id: 'eq.' + user.company_id, select: 'id,username,role,active,created_at', order: 'username.asc' });
+    const rows = await db('users', {
+      company_id: 'eq.' + user.company_id,
+      select: 'id,username,role,active,created_at,assigned_blocks_count,streak_days',
+      order: 'username.asc'
+    });
     sendJson(response, 200, { members: rows });
+    return;
+  }
+  if (request.method === 'POST') {
+    const body = await readBody(request);
+    const prefix = String(user.company?.prefix || '').trim().toLowerCase();
+    let code = String(body.code || '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
+    if (prefix && code.startsWith(prefix + '-')) code = code.slice(prefix.length + 1);
+    const role = String(body.role || 'rep');
+    if (!/^[a-z0-9](?:[a-z0-9-]{0,28}[a-z0-9])?$/.test(code) || code.length < 2 || !prefix) {
+      sendJson(response, 400, { error: 'Vul een gebruikerscode van 2–30 letters/cijfers in.' });
+      return;
+    }
+    if (!['rep', 'manager'].includes(role)) { sendJson(response, 400, { error: 'Kies Rep of Manager.' }); return; }
+    const username = prefix + '-' + code;
+    const exists = await db('users', { username: 'eq.' + username, select: 'id', limit: '1' });
+    if (exists.length) { sendJson(response, 409, { error: 'Deze gebruikerscode bestaat al.' }); return; }
+    const created = await db('users', {
+      columns: 'company_id,username,password_hash,role,active',
+      values: JSON.stringify([{ company_id: user.company_id, username, password_hash: 'pending', role, active: true }]),
+      select: 'id,username,role'
+    });
+    try {
+      await rpc('set_user_password', { user_id: created[0].id, password: 'huischeck' });
+    } catch (error) {
+      await db('users', { id: 'eq.' + created[0].id, company_id: 'eq.' + user.company_id, method: 'delete' }).catch(() => {});
+      throw error;
+    }
+    sendJson(response, 201, { member: created[0], initial_password: 'huischeck' });
     return;
   }
   if (request.method === 'PATCH') {
@@ -356,7 +554,6 @@ async function teamHandler(request, response, url, user) {
     const target = targets[0];
     if (!target) { sendJson(response, 404, { error: 'Teamlid niet gevonden.' }); return; }
     if (target.role === 'owner') { sendJson(response, 403, { error: 'Owner-rechten kunnen niet worden gewijzigd.' }); return; }
-    if (user.role !== 'owner' && body.role === 'owner') { sendJson(response, 403, { error: 'Alleen een owner kan owners aanwijzen.' }); return; }
     const patch = {};
     if (body.role !== undefined) {
       if (!['manager', 'rep'].includes(String(body.role))) { sendJson(response, 400, { error: 'Ongeldige rol.' }); return; }
@@ -425,7 +622,7 @@ async function publicRules(response, url) {
   const rows = await db('municipal_rules', {
     company_id: 'eq.' + (companies[0]?.id || ''),
     gemeentenaam: 'eq.' + gemeentenaam,
-    select: 'max_woz_2024,green_labels,yellow_labels',
+    select: 'max_woz_2024,max_woz_action,green_labels,yellow_labels,red_labels,custom_rules',
     limit: '1'
   });
   sendJson(response, 200, { rule: rows[0] || null });
@@ -637,6 +834,12 @@ const server = http.createServer(async (request, response) => {
       const user = await currentUser(request);
       if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
       await rulesHandler(request, response, url, user);
+      return;
+    }
+    if (url.pathname === '/api/planning') {
+      const user = await currentUser(request);
+      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      await planningHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/visits') {

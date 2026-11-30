@@ -299,6 +299,87 @@
     #municipality-suggestions .suggestion { color: #16283d; font-size: 12px; font-weight: 700; }
     #municipality-suggestions .suggestion:hover { background: #eef5ff; }
     .portal-error { margin-top: 10px; color: #a13a1e; font-size: 12px; }
+    .section-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+    .section-head h2 { margin: 0 0 4px; }
+    .section-head p { max-width: 680px; }
+    .planning-form { display: grid; gap: 13px; padding: 14px; border: 1px solid #e6edf5; border-radius: 12px; background: #f8fafc; }
+    .planner-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; }
+    .planner-fields > div { min-width: 0; }
+    .planner-fields input, .planner-fields select, .planner-assignees > input, .municipality-search-wrap > input, .team-dialog-input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid #cbd6e1; border-radius: 9px; background: #fff; color: var(--ink); font-size: 13px; }
+    .planner-location, .municipality-search-wrap { position: relative; }
+    .planner-suggestions, #municipality-suggestions { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; display: none; max-height: 240px; overflow-y: auto; border: 1px solid var(--line); border-radius: 10px; background: #fff; box-shadow: var(--shadow-md); }
+    .planner-suggestions.open, #municipality-suggestions.open { display: block; }
+    .planner-suggestions .suggestion, #municipality-suggestions .suggestion { min-height: 42px; padding: 10px 12px; font-size: 12px; }
+    .picked-hint { display: block; min-height: 15px; margin-top: 4px; color: #16824c; font-size: 10px; font-weight: 700; }
+    .planner-assignees { position: relative; }
+    .planner-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .planner-chip, .assigned-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 9px; border-radius: 18px; color: #174a7e; background: #eaf3ff; font-size: 11px; font-weight: 800; }
+    .planner-chip button { width: 18px; height: 18px; border: 0; border-radius: 50%; color: #174a7e; background: rgba(20,105,210,.12); font-size: 14px; line-height: 1; cursor: pointer; }
+    .planning-submit-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .planning-submit-row .portal-error { flex: 1; margin: 0; }
+    .planning-blocks, .municipality-rule-list { display: grid; gap: 10px; margin-top: 14px; }
+    .block-card, .municipality-rule-card { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .block-head, .municipality-rule-head, .custom-rule-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .block-title, .municipality-rule-title { color: var(--navy); font-size: 14px; font-weight: 850; }
+    .block-meta { margin-top: 3px; color: var(--muted); font-size: 11px; }
+    .block-assignees { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+    .block-empty, .team-empty { padding: 16px; border: 1px dashed #d6e0eb; border-radius: 10px; color: var(--muted); font-size: 12px; text-align: center; }
+    .municipality-rule-head { align-items: center; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+    .municipality-controls { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(175px, 1fr); gap: 10px; padding: 12px 0; }
+    .municipality-controls label, .tier-group-label { display: block; margin-bottom: 5px; color: #43566d; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .4px; }
+    .municipality-controls input, .municipality-controls select, .condition-row input, .condition-row select, .custom-rule-head input, .custom-rule-head select { width: 100%; min-height: 38px; padding: 0 9px; border: 1px solid #d2dce7; border-radius: 8px; color: var(--ink); background: #fff; font-size: 12px; }
+    .tier-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+    .tier-group { min-width: 0; padding: 9px; border: 1px solid var(--line); border-radius: 10px; background: #fbfcfe; }
+    .tier-group-label { margin-bottom: 7px; }
+    .tier-group.green .tier-group-label { color: #16824c; }
+    .tier-group.yellow .tier-group-label { color: #a76a00; }
+    .tier-group.red .tier-group-label { color: #b42318; }
+    .tier-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+    .rule-tier-pill { min-width: 34px; min-height: 30px; border: 1px solid #dce4ed; border-radius: 16px; color: #4d5f73; background: #fff; font-size: 11px; font-weight: 850; cursor: pointer; }
+    .rule-tier-pill.active.green { border-color: #39a873; color: #126b3d; background: #e6f7ed; }
+    .rule-tier-pill.active.yellow { border-color: #e6b83e; color: #795300; background: #fff5d6; }
+    .rule-tier-pill.active.red { border-color: #e7827b; color: #a1221b; background: #ffebea; }
+    .custom-rules { display: grid; gap: 8px; margin-top: 13px; }
+    .custom-rule-card { padding: 11px; border: 1px solid #e3eaf2; border-radius: 10px; background: #fbfcfe; }
+    .custom-rule-head { align-items: center; margin-bottom: 9px; }
+    .custom-rule-head > input { flex: 1; min-width: 130px; font-weight: 750; }
+    .custom-rule-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+    .mini-button { min-height: 32px; padding: 0 9px; border: 1px solid #dbe3ec; border-radius: 8px; color: #42566d; background: #fff; font-size: 10px; font-weight: 800; cursor: pointer; }
+    .mini-button.is-off { color: #8793a1; background: #f2f4f7; }
+    .condition-list { display: grid; gap: 7px; }
+    .condition-row { display: grid; grid-template-columns: minmax(110px,1fr) minmax(105px,1fr) minmax(110px,1fr) 30px; gap: 6px; align-items: center; }
+    .condition-copy { color: #596b7f; font-size: 11px; }
+    .condition-remove { width: 30px; height: 30px; border: 0; border-radius: 8px; color: #a13a1e; background: #fff0eb; font-size: 15px; cursor: pointer; }
+    .custom-rule-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+    .rule-save-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+    .team-group + .team-group { margin-top: 14px; }
+    .team-group-head { display: flex; justify-content: space-between; padding: 8px 0; color: #43566d; font-size: 11px; font-weight: 850; text-transform: uppercase; letter-spacing: .5px; }
+    .member-row { gap: 9px; }
+    .member-row strong { flex: 1; min-width: 100px; }
+    .member-status { padding: 4px 7px; border-radius: 14px; color: #177245; background: #e7f7ed; font-size: 10px; font-weight: 800; }
+    .member-status.inactive { color: #7a5960; background: #f3e9ec; }
+    .level-badge { padding: 4px 8px; border: 1px solid #d8e8fb; border-radius: 14px; color: #275d8e; background: #f0f7ff; font-size: 10px; font-weight: 800; white-space: nowrap; }
+    .member-row select { min-width: 100px; }
+    .visit-history summary { color: var(--navy); font-size: 14px; font-weight: 850; cursor: pointer; }
+    .visit-history > p { margin: 9px 0 10px; }
+    .team-preview-row { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: #f0f7ff; color: #52657a; font-size: 11px; }
+    .team-preview-row strong { padding: 5px 9px; border-radius: 14px; color: #145ea8; background: #dceeff; font-size: 12px; }
+    .role-choice { display: flex; gap: 8px; }
+    .role-choice-pill { flex: 1; min-height: 40px; border: 1px solid #d5dee8; border-radius: 20px; color: #53657a; background: #fff; font-size: 12px; font-weight: 800; cursor: pointer; }
+    .role-choice-pill.active { border-color: var(--brand); color: #145ea8; background: #edf5ff; }
+    .onboarding-password { margin-top: 12px !important; padding: 10px; border-radius: 9px; background: #f6f8fb; }
+    @media (max-width: 620px) {
+      .portal-page { padding-left: 10px; padding-right: 10px; }
+      .portal-card { padding: 14px; }
+      .section-head { align-items: flex-start; }
+      .section-head .portal-button { flex: 0 0 auto; }
+      .municipality-controls { grid-template-columns: 1fr; }
+      .tier-grid { grid-template-columns: 1fr; }
+      .condition-row { grid-template-columns: 1fr 1fr; }
+      .condition-row input { grid-column: 1 / 2; }
+      .condition-remove { grid-column: 2; justify-self: end; }
+      .member-row strong { flex-basis: 100%; }
+    }
     @media (min-width: 760px) { .portal-card.wide { grid-column: 1 / -1; } }
 
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
@@ -327,29 +408,44 @@
 
   <div class="portal-page" id="manager-page" hidden>
     <div class="portal-inner">
-      <div class="portal-head"><h1>Managerportaal — Gemeente-eisen</h1><button class="portal-button" id="manager-back">Terug naar kaart</button></div>
+      <div class="portal-head"><h1>Managerportaal</h1><button class="portal-button" id="manager-back">Terug naar kaart</button></div>
       <p class="dialog-description" id="manager-company"></p>
       <div class="portal-grid">
-        <div class="portal-card wide">
-          <h2>Snel een gemeente toevoegen</h2>
-          <label class="field-label" for="municipality-search">Zoek gemeente (PDOK)</label>
-          <input id="municipality-search" placeholder="Bijv. Alkmaar, Schagen, Bergen" autocomplete="off">
-          <div class="suggestions" id="municipality-suggestions" role="listbox"></div>
-          <div class="preset-row">
-            <button class="portal-button" id="preset-label" type="button">Preset: WOZ ≤ €477k + Label D-G (Groen) / A-C (Geel)</button>
-            <button class="portal-button" id="preset-all" type="button">Preset: Alleen WOZ ≤ €477k (Alle labels Groen)</button>
-          </div>
-          <p class="portal-error" id="preset-name-error" hidden></p>
-        </div>
-        <div class="portal-card wide"><h2>Gemeenteregels voor je team</h2><table class="rule-table"><thead><tr><th>Gemeente</th><th>Max WOZ 2024</th><th>Groen (direct)</th><th>Geel (2 bouwdelen)</th><th></th></tr></thead><tbody id="rules-rows"></tbody></table><button class="portal-button primary" id="add-rule" type="button">+ Gemeente toevoegen</button><p class="portal-error" id="rules-error" hidden></p></div>
-        <div class="portal-card wide"><h2>Teamleden</h2><div id="team-rows"></div><p class="portal-error" id="team-error" hidden></p></div>
-        <div class="portal-card wide">
-          <h2>Bezochte regio's &amp; plaatsen</h2>
-          <p class="dialog-description">Het bezoeklogboek bepaalt de kansscore per woonplaats op de regionale kaart: vaak en recent bezocht verlaagt de kans, nog niet bezocht verhoogt hem.</p>
-          <table class="rule-table"><thead><tr><th>Woonplaats</th><th>Gemeente</th><th>Bezoeken</th><th>Laatst</th><th></th></tr></thead><tbody id="visit-rows"></tbody></table>
-          <div class="preset-row"><button class="portal-button" id="visit-refresh" type="button">Verversen</button><button class="portal-button" id="visit-clear" type="button">Logboek wissen</button></div>
-          <p class="portal-error" id="visits-error" hidden></p>
-        </div>
+        <section class="portal-card wide planner-card">
+          <div class="section-head"><div><h2>Dagplanning &amp; Gebiedsblokken</h2><p>Verdeel vandaag en komende dagen de gebieden direct over je team.</p></div></div>
+          <form id="planning-form" class="planning-form">
+            <div class="planner-fields">
+              <div><label class="field-label" for="planner-location-type">Gebiedstype</label><select id="planner-location-type"><option value="woonplaats">Woonplaats</option><option value="wijk">Wijk</option><option value="gemeente">Gemeente</option></select></div>
+              <div class="planner-location"><label class="field-label" for="planner-location-search">Gebied zoeken (PDOK)</label><input id="planner-location-search" autocomplete="off" placeholder="Zoek woonplaats, wijk of gemeente" required><div id="planner-location-suggestions" class="planner-suggestions" role="listbox"></div><small id="planner-location-picked" class="picked-hint"></small></div>
+              <div><label class="field-label" for="planner-date">Datum</label><input id="planner-date" type="date" required></div>
+              <div><label class="field-label" for="planner-period">Blok</label><select id="planner-period"><option value="morning">Ochtend</option><option value="afternoon">Middag</option><option value="full_day">Hele dag</option></select></div>
+            </div>
+            <div class="planner-assignees"><label class="field-label" for="planner-member-search">Teamleden toevoegen (typ code en druk Enter)</label><input id="planner-member-search" autocomplete="off" placeholder="Bijv. thopi"><div id="planner-member-suggestions" class="planner-suggestions"></div><div id="planner-member-chips" class="planner-chips"></div></div>
+            <div class="planning-submit-row"><p class="portal-error" id="planning-error" hidden></p><button class="portal-button primary" type="submit">+ Nieuw dagblok</button></div>
+          </form>
+          <div id="planning-blocks" class="planning-blocks"></div>
+        </section>
+
+        <section class="portal-card wide rules-card">
+          <div class="section-head"><div><h2>Gemeenteregels &amp; maatwerk</h2><p>Stel de stoplichtregels in; meerdere maatwerkvoorwaarden binnen één regel gelden samen als EN.</p></div></div>
+          <div class="municipality-add"><label class="field-label" for="municipality-search">Gemeente toevoegen via PDOK</label><div class="municipality-search-wrap"><input id="municipality-search" autocomplete="off" placeholder="Bijv. Alkmaar of Schagen"><button class="portal-button primary" id="add-rule" type="button">+ Gemeente toevoegen</button><div class="suggestions" id="municipality-suggestions" role="listbox"></div></div></div>
+          <p class="portal-error" id="rules-error" hidden></p>
+          <div id="rules-rows" class="municipality-rule-list"></div>
+        </section>
+
+        <section class="portal-card wide team-card">
+          <div class="section-head"><div><h2>Teamleden</h2><p>Beheer rollen, toegang en werkritme van je team.</p></div><button class="portal-button primary" id="team-add" type="button">+ Teamlid toevoegen</button></div>
+          <div id="team-rows" class="team-groups"></div><p class="portal-error" id="team-error" hidden></p>
+        </section>
+
+        <section class="portal-card wide visit-history-card">
+          <details class="visit-history"><summary>Bezoekgeschiedenis &amp; geplande regio's</summary>
+            <p>Bezoeken en toegewezen blokken tellen mee in de regionale kansscore. Geplande blokken blijven zichtbaar als planning, niet als afgerond bezoek.</p>
+            <table class="rule-table"><thead><tr><th>Woonplaats</th><th>Gemeente</th><th>Bezoeken</th><th>Gepland</th><th>Laatst</th><th></th></tr></thead><tbody id="visit-rows"></tbody></table>
+            <div class="preset-row"><button class="portal-button" id="visit-refresh" type="button">Verversen</button><button class="portal-button" id="visit-clear" type="button">Logboek wissen</button></div>
+            <p class="portal-error" id="visits-error" hidden></p>
+          </details>
+        </section>
       </div>
     </div>
   </div>
@@ -453,6 +549,20 @@
     </div>
   </main>
 
+  <dialog id="team-dialog" aria-labelledby="team-dialog-title">
+    <form class="dialog-content" id="team-form">
+      <div class="dialog-heading"><h2 id="team-dialog-title">Teamlid toevoegen</h2><button class="dialog-close" id="close-team" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Vul alleen de korte gebruikerscode in. HuisCheck voegt de bedrijfsprefix toe.</p>
+      <label class="field-label" for="team-code">Gebruikerscode</label>
+      <input id="team-code" autocomplete="off" autocapitalize="characters" placeholder="Bijv. JULIA" required>
+      <div class="team-preview-row"><span>Gebruikersnaam</span><strong id="team-preview">—</strong></div>
+      <label class="field-label">Rol</label>
+      <div class="role-choice" role="group" aria-label="Rol kiezen"><button class="role-choice-pill active" type="button" data-role="rep">Rep · Verkoper</button><button class="role-choice-pill" type="button" data-role="manager">Manager</button></div>
+      <p class="dialog-description onboarding-password">Startwachtwoord: <strong>huischeck</strong>. Het wachtwoord wordt aan de serverzijde gehasht.</p>
+      <p class="portal-error" id="team-form-error" hidden></p>
+      <div class="dialog-actions"><button class="dialog-cancel" id="cancel-team" type="button">Annuleren</button><button class="dialog-save" type="submit">Account aanmaken</button></div>
+    </form>
+  </dialog>
   <dialog id="password-dialog" aria-labelledby="password-title">
     <form class="dialog-content" id="password-form">
       <div class="dialog-heading"><h2 id="password-title">Wachtwoord wijzigen</h2><button class="dialog-close" id="close-password" type="button" aria-label="Sluiten">×</button></div>

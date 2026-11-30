@@ -193,190 +193,323 @@
     window.setTimeout(() => toast.classList.remove('show'), 2500);
   }
 
-  const PRESETS = {
-    label: { max_woz_2024: 477000, green_labels: ['D', 'E', 'F', 'G'], yellow_labels: ['A', 'B', 'C'] },
-    all: { max_woz_2024: 477000, green_labels: ['A', 'B', 'C', 'D', 'E', 'F', 'G'], yellow_labels: [] }
-  };
-
-  async function addRule(values, name) {
-    showError($('preset-name-error'), '');
-    if (!name) { showError($('preset-name-error'), 'Kies eerst een gemeente uit de lijst.'); return; }
-    await api('/api/rules', { method: 'POST', body: JSON.stringify({ gemeentenaam: name, ...values }) });
-    $('municipality-search').value = '';
-    await loadRules();
-  }
-
-  function applyPreset(kind) {
-    const name = $('municipality-search').value.trim();
-    addRule(PRESETS[kind], name).catch((error) => showError($('rules-error'), error.message));
-  }
-
-  $('preset-label').addEventListener('click', () => applyPreset('label'));
-  $('preset-all').addEventListener('click', () => applyPreset('all'));
-
+  const ruleLabels = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+  const ruleTiers = [
+    { key: 'green', label: 'Groen · direct kansrijk' },
+    { key: 'yellow', label: 'Geel · check 2 bouwdelen' },
+    { key: 'red', label: 'Rood · uitgesloten' }
+  ];
+  const ruleVariables = [['woz', 'WOZ-waarde'], ['bouwjaar', 'Bouwjaar'], ['label', 'Energielabel'], ['oppervlakte', 'Oppervlakte m²'], ['woningtype', 'Woningtype']];
+  const ruleOperators = [['lt', 'moet onder'], ['gt', 'moet boven'], ['eq', 'is gelijk aan'], ['in', 'is een van']];
+  let selectedMunicipality = '';
   let municipalityTimer = null;
-  $('municipality-search').addEventListener('input', () => {
-    window.clearTimeout(municipalityTimer);
-    const query = $('municipality-search').value.trim();
-    if (query.length < 2) { $('municipality-suggestions').replaceChildren(); return; }
-    municipalityTimer = window.setTimeout(async () => {
-      try {
-        const params = new URLSearchParams({ q: query, fq: 'type:gemeente', fl: 'weergavenaam,woonplaatsnaam', rows: '6' });
-        const response = await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?' + params.toString(), { headers: { Accept: 'application/json' } });
-        const data = await response.json();
-        const docs = data?.response?.docs || [];
-        const box = $('municipality-suggestions');
-        box.replaceChildren();
-        const seen = new Set();
-        docs.forEach((doc) => {
-          const name = String(doc.woonplaatsnaam || doc.weergavenaam || '').replace(/\s*gemeente\s*/i, '').trim();
-          if (!name || seen.has(name.toLowerCase())) return;
-          seen.add(name.toLowerCase());
-          const option = document.createElement('button');
-          option.type = 'button';
-          option.className = 'suggestion';
-          option.textContent = name;
-          option.addEventListener('click', () => {
-            $('municipality-search').value = name;
-            box.replaceChildren();
-          });
-          box.appendChild(option);
-        });
-        box.classList.toggle('open', box.childElementCount > 0);
-      } catch (_) { /* suggesties optioneel */ }
-    }, 250);
-  });
 
-  function labelChecker(container, prefix, selected) {
-    const wrap = document.createElement('div');
-    wrap.className = 'label-picker';
-    ['A', 'B', 'C', 'D', 'E', 'F', 'G'].forEach((label) => {
-      const item = document.createElement('label');
-      const input = document.createElement('input');
-      input.type = 'checkbox';
-      input.value = label;
-      input.checked = selected.includes(label);
-      input.dataset.group = prefix;
-      item.append(input, document.createTextNode(label));
-      wrap.appendChild(item);
-    });
-    container.appendChild(wrap);
+  function newRuleId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  function createEmptyMunicipality(name) {
+    return {
+      gemeentenaam: name,
+      max_woz_2024: 477000,
+      max_woz_action: 'red',
+      green_labels: ['D', 'E', 'F', 'G'],
+      yellow_labels: ['A', 'B', 'C'],
+      red_labels: [],
+      custom_rules: []
+    };
   }
 
-  function labelsFromRow(row, group) {
-    return Array.from(row.querySelectorAll(`input[data-group="${group}"]:checked`)).map((input) => input.value);
+  function selectControl(options, value) {
+    const select = document.createElement('select');
+    options.forEach(([optionValue, title]) => {
+      const option = document.createElement('option');
+      option.value = optionValue;
+      option.textContent = title;
+      option.selected = optionValue === value;
+      select.appendChild(option);
+    });
+    return select;
+  }
+
+  function renderRuleCard(rule) {
+    const draft = {
+      ...rule,
+      max_woz_action: rule.max_woz_action === 'yellow' ? 'yellow' : 'red',
+      green_labels: Array.isArray(rule.green_labels) ? [...rule.green_labels] : [],
+      yellow_labels: Array.isArray(rule.yellow_labels) ? [...rule.yellow_labels] : [],
+      red_labels: Array.isArray(rule.red_labels) ? [...rule.red_labels] : [],
+      custom_rules: Array.isArray(rule.custom_rules) ? rule.custom_rules.map((entry) => ({
+        id: entry.id || newRuleId(), name: entry.name || '', enabled: entry.enabled !== false,
+        fallback_status: entry.fallback_status === 'red' ? 'red' : 'yellow',
+        conditions: Array.isArray(entry.conditions) ? entry.conditions.map((condition) => ({ ...condition })) : []
+      })) : []
+    };
+    const card = document.createElement('article');
+    card.className = 'municipality-rule-card';
+    card.dataset.ruleId = String(draft.id || '');
+    const head = document.createElement('div');
+    head.className = 'municipality-rule-head';
+    const title = document.createElement('div');
+    title.className = 'municipality-rule-title';
+    title.textContent = draft.gemeentenaam;
+    const headActions = document.createElement('div');
+    headActions.className = 'custom-rule-actions';
+    const removeMunicipality = document.createElement('button');
+    removeMunicipality.type = 'button';
+    removeMunicipality.className = 'mini-button';
+    removeMunicipality.textContent = 'Gemeente verwijderen';
+    removeMunicipality.addEventListener('click', async () => {
+      if (!window.confirm('Alle regels voor ' + draft.gemeentenaam + ' verwijderen?')) return;
+      try { await api('/api/rules?id=' + encodeURIComponent(draft.id), { method: 'DELETE' }); await loadRules(); }
+      catch (error) { showError($('rules-error'), error.message); }
+    });
+    headActions.appendChild(removeMunicipality);
+    head.append(title, headActions);
+    card.appendChild(head);
+
+    const controls = document.createElement('div');
+    controls.className = 'municipality-controls';
+    const maxWrap = document.createElement('div');
+    const maxLabel = document.createElement('label');
+    maxLabel.textContent = 'Maximale WOZ-waarde (2024)';
+    const maxInput = document.createElement('input');
+    maxInput.type = 'number'; maxInput.min = '1'; maxInput.step = '1000'; maxInput.value = String(draft.max_woz_2024 ?? 477000);
+    maxWrap.append(maxLabel, maxInput);
+    const actionWrap = document.createElement('div');
+    const actionLabel = document.createElement('label');
+    actionLabel.textContent = 'Boven de grens';
+    const actionSelect = selectControl([['red', 'Rood · afgewezen'], ['yellow', 'Geel · extra controle']], draft.max_woz_action);
+    actionWrap.append(actionLabel, actionSelect);
+    controls.append(maxWrap, actionWrap);
+    card.appendChild(controls);
+
+    const tiers = document.createElement('div');
+    tiers.className = 'tier-grid';
+    const refreshTiers = () => {
+      tiers.replaceChildren();
+      ruleTiers.forEach((tier) => {
+        const group = document.createElement('div'); group.className = 'tier-group ' + tier.key;
+        const label = document.createElement('span'); label.className = 'tier-group-label'; label.textContent = tier.label;
+        const pills = document.createElement('div'); pills.className = 'tier-pills';
+        ruleLabels.forEach((letter) => {
+          const pill = document.createElement('button'); pill.type = 'button'; pill.className = 'rule-tier-pill';
+          const active = draft[tier.key + '_labels'].includes(letter);
+          pill.classList.toggle('active', active); pill.classList.toggle(tier.key, active); pill.textContent = letter;
+          pill.setAttribute('aria-pressed', String(active));
+          pill.addEventListener('click', () => {
+            ruleTiers.forEach((other) => { draft[other.key + '_labels'] = draft[other.key + '_labels'].filter((item) => item !== letter); });
+            if (!active) draft[tier.key + '_labels'].push(letter);
+            refreshTiers();
+          });
+          pills.appendChild(pill);
+        });
+        group.append(label, pills); tiers.appendChild(group);
+      });
+    };
+    refreshTiers();
+    card.appendChild(tiers);
+
+    const customTitle = document.createElement('div');
+    customTitle.className = 'custom-rule-head';
+    const customHeading = document.createElement('strong'); customHeading.textContent = 'Maatwerkregels';
+    customTitle.appendChild(customHeading);
+    card.appendChild(customTitle);
+    const customList = document.createElement('div'); customList.className = 'custom-rules';
+    const renderCustomRules = () => {
+      customList.replaceChildren();
+      draft.custom_rules.forEach((custom, ruleIndex) => {
+        const customCard = document.createElement('div'); customCard.className = 'custom-rule-card';
+        const customHead = document.createElement('div'); customHead.className = 'custom-rule-head';
+        const nameInput = document.createElement('input'); nameInput.value = custom.name; nameInput.placeholder = 'Regelnaam, bijv. Oude bouw zonder label';
+        nameInput.setAttribute('aria-label', 'Naam van de maatwerkregel');
+        nameInput.addEventListener('input', () => { custom.name = nameInput.value; });
+        const actions = document.createElement('div'); actions.className = 'custom-rule-actions';
+        const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'mini-button' + (custom.enabled ? '' : ' is-off');
+        toggle.textContent = custom.enabled ? 'Actief' : 'Uit'; toggle.setAttribute('aria-pressed', String(custom.enabled));
+        toggle.addEventListener('click', () => { custom.enabled = !custom.enabled; renderCustomRules(); });
+        const deleteRule = document.createElement('button'); deleteRule.type = 'button'; deleteRule.className = 'mini-button'; deleteRule.textContent = 'Verwijderen';
+        deleteRule.addEventListener('click', () => { draft.custom_rules.splice(ruleIndex, 1); renderCustomRules(); });
+        actions.append(toggle, deleteRule);
+        customHead.append(nameInput, actions);
+        customCard.appendChild(customHead);
+        const conditionList = document.createElement('div'); conditionList.className = 'condition-list';
+        custom.conditions.forEach((condition, conditionIndex) => {
+          const row = document.createElement('div'); row.className = 'condition-row';
+          const variable = selectControl(ruleVariables, condition.variable || 'woz');
+          variable.setAttribute('aria-label', 'Variabele'); variable.addEventListener('change', () => { condition.variable = variable.value; });
+          const operator = selectControl(ruleOperators, condition.operator || 'lt');
+          operator.setAttribute('aria-label', 'Operator'); operator.addEventListener('change', () => { condition.operator = operator.value; });
+          const value = document.createElement('input'); value.value = condition.value || ''; value.placeholder = condition.operator === 'in' ? 'Waarden, gescheiden met komma' : 'Waarde';
+          value.setAttribute('aria-label', 'Waarde'); value.addEventListener('input', () => { condition.value = value.value; });
+          const removeCondition = document.createElement('button'); removeCondition.type = 'button'; removeCondition.className = 'condition-remove'; removeCondition.textContent = '×';
+          removeCondition.setAttribute('aria-label', 'Voorwaarde verwijderen');
+          removeCondition.disabled = custom.conditions.length <= 1;
+          removeCondition.addEventListener('click', () => { custom.conditions.splice(conditionIndex, 1); renderCustomRules(); });
+          row.append(variable, operator, value, removeCondition); conditionList.appendChild(row);
+        });
+        const andLabel = document.createElement('div'); andLabel.className = 'condition-copy'; andLabel.textContent = 'Alle voorwaarden hierboven moeten kloppen (EN).';
+        const footer = document.createElement('div'); footer.className = 'custom-rule-footer';
+        const addCondition = document.createElement('button'); addCondition.type = 'button'; addCondition.className = 'mini-button';
+        addCondition.textContent = '+ Extra regel onder deze regelnaam toevoegen';
+        addCondition.addEventListener('click', () => { custom.conditions.push({ variable: 'bouwjaar', operator: 'lt', value: '' }); renderCustomRules(); });
+        const fallbackWrap = document.createElement('label'); fallbackWrap.className = 'condition-copy'; fallbackWrap.textContent = 'Anders wordt het';
+        const fallback = selectControl([['yellow', 'Geel'], ['red', 'Rood']], custom.fallback_status);
+        fallback.setAttribute('aria-label', 'Fallback status'); fallback.addEventListener('change', () => { custom.fallback_status = fallback.value; });
+        fallbackWrap.appendChild(fallback);
+        footer.append(addCondition, fallbackWrap);
+        customCard.append(andLabel, conditionList, footer);
+        customList.appendChild(customCard);
+      });
+    };
+    renderCustomRules();
+    card.appendChild(customList);
+    const addCustom = document.createElement('button'); addCustom.type = 'button'; addCustom.className = 'mini-button';
+    addCustom.textContent = '+ Nieuwe regel';
+    addCustom.addEventListener('click', () => {
+      draft.custom_rules.push({ id: newRuleId(), name: '', enabled: true, fallback_status: 'yellow', conditions: [{ variable: 'woz', operator: 'lt', value: '' }] });
+      renderCustomRules();
+    });
+    card.appendChild(addCustom);
+    const saveRow = document.createElement('div'); saveRow.className = 'rule-save-row';
+    const save = document.createElement('button'); save.type = 'button'; save.className = 'portal-button primary'; save.textContent = 'Regels opslaan';
+    save.addEventListener('click', async () => {
+      showError($('rules-error'), '');
+      const payload = {
+        id: draft.id,
+        gemeentenaam: draft.gemeentenaam,
+        max_woz_2024: Number(maxInput.value),
+        max_woz_action: actionSelect.value,
+        green_labels: draft.green_labels,
+        yellow_labels: draft.yellow_labels,
+        red_labels: draft.red_labels,
+        custom_rules: draft.custom_rules
+      };
+      try { await api('/api/rules', { method: 'POST', body: JSON.stringify(payload) }); await loadRules(); showToast('Gemeenteregels opgeslagen.'); }
+      catch (error) { showError($('rules-error'), error.message); }
+    });
+    saveRow.appendChild(save); card.appendChild(saveRow);
+    maxInput.addEventListener('input', () => { draft.max_woz_2024 = Number(maxInput.value); });
+    actionSelect.addEventListener('change', () => { draft.max_woz_action = actionSelect.value; });
+    return card;
   }
 
   async function loadRules() {
     const data = await api('/api/rules');
-    state.rules = data.rules;
-    const tbody = $('rules-rows');
-    tbody.replaceChildren();
-    state.rules.forEach((rule) => {
-      const row = document.createElement('tr');
-      row.dataset.id = rule.id;
-      const name = document.createElement('td');
-      const nameInput = document.createElement('input');
-      nameInput.value = rule.gemeentenaam;
-      nameInput.className = 'rule-name';
-      name.appendChild(nameInput);
-      const max = document.createElement('td');
-      const maxInput = document.createElement('input');
-      maxInput.type = 'number';
-      maxInput.min = '1';
-      maxInput.value = String(rule.max_woz_2024 ?? 477000);
-      maxInput.className = 'rule-max';
-      max.appendChild(maxInput);
-      const green = document.createElement('td');
-      labelChecker(green, 'green', rule.green_labels || []);
-      const yellow = document.createElement('td');
-      labelChecker(yellow, 'yellow', rule.yellow_labels || []);
-      const actions = document.createElement('td');
-      const duplicate = document.createElement('button');
-      duplicate.type = 'button';
-      duplicate.className = 'portal-button';
-      duplicate.textContent = 'Dupliceer regel';
-      duplicate.addEventListener('click', () => {
-        $('municipality-search').value = rule.gemeentenaam;
-        showError($('preset-name-error'), 'Pas de gemeentenaam aan en kies een preset of sla op.');
-        $('municipality-search').focus();
-      });
-      const save = document.createElement('button');
-      save.type = 'button';
-      save.className = 'portal-button primary';
-      save.textContent = 'Opslaan';
-      save.addEventListener('click', async () => {
-        try {
-          await api('/api/rules', {
-            method: 'POST',
-            body: JSON.stringify({
-              id: rule.id,
-              gemeentenaam: nameInput.value.trim(),
-              max_woz_2024: Number(maxInput.value),
-              green_labels: labelsFromRow(row, 'green'),
-              yellow_labels: labelsFromRow(row, 'yellow')
-            })
-          });
-          await loadRules();
-        } catch (error) { showError($('rules-error'), error.message); }
-      });
-      const remove = document.createElement('button');
-      remove.type = 'button';
-      remove.className = 'portal-button';
-      remove.textContent = 'Verwijderen';
-      remove.addEventListener('click', async () => {
-        try { await api('/api/rules?id=' + encodeURIComponent(rule.id), { method: 'DELETE' }); await loadRules(); }
-        catch (error) { showError($('rules-error'), error.message); }
-      });
-      actions.append(duplicate, save, remove);
-      row.append(name, max, green, yellow, actions);
-      tbody.appendChild(row);
-    });
+    state.rules = data.rules || [];
+    const container = $('rules-rows');
+    container.replaceChildren();
+    if (!state.rules.length) {
+      const empty = document.createElement('div'); empty.className = 'block-empty'; empty.textContent = 'Nog geen gemeenteregels. Zoek hierboven een gemeente om te beginnen.';
+      container.appendChild(empty);
+    }
+    state.rules.forEach((rule) => container.appendChild(renderRuleCard(rule)));
   }
+
+  $('municipality-search').addEventListener('input', () => {
+    selectedMunicipality = '';
+    window.clearTimeout(municipalityTimer);
+    const query = $('municipality-search').value.trim();
+    const box = $('municipality-suggestions');
+    if (query.length < 2) { box.replaceChildren(); box.classList.remove('open'); return; }
+    municipalityTimer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: query, fq: 'type:gemeente', fl: 'gemeentenaam,weergavenaam,woonplaatsnaam', rows: '8' });
+        const response = await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?' + params.toString(), { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('PDOK');
+        const data = await response.json();
+        box.replaceChildren();
+        const seen = new Set();
+        (data?.response?.docs || []).forEach((doc) => {
+          const name = String(doc.gemeentenaam || doc.weergavenaam || '').replace(/^\s*gemeente\s+/i, '').trim();
+          if (!name || seen.has(name.toLowerCase())) return;
+          seen.add(name.toLowerCase());
+          const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion'; option.textContent = name;
+          option.addEventListener('click', () => { selectedMunicipality = name; $('municipality-search').value = name; box.replaceChildren(); box.classList.remove('open'); });
+          box.appendChild(option);
+        });
+        box.classList.toggle('open', box.childElementCount > 0);
+      } catch (error) { showError($('rules-error'), 'PDOK-gemeente zoeken lukt niet. ' + error.message); }
+    }, 250);
+  });
+
+  $('add-rule').addEventListener('click', async () => {
+    const name = selectedMunicipality;
+    if (!name || name.toLowerCase() !== $('municipality-search').value.trim().toLowerCase()) {
+      showError($('rules-error'), 'Selecteer eerst een gemeente uit de PDOK-suggesties.'); return;
+    }
+    const existing = state.rules.find((rule) => rule.gemeentenaam.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      showError($('rules-error'), 'Voor deze gemeente bestaat al een regelkaart.');
+      document.querySelector(`[data-rule-id="${CSS.escape(String(existing.id))}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    try {
+      await api('/api/rules', { method: 'POST', body: JSON.stringify(createEmptyMunicipality(name)) });
+      $('municipality-search').value = ''; selectedMunicipality = ''; showError($('rules-error'), ''); await loadRules();
+    } catch (error) { showError($('rules-error'), error.message); }
+  });
 
   async function loadTeam() {
     const data = await api('/api/team');
-    state.members = data.members;
+    state.members = data.members || [];
     const container = $('team-rows');
     container.replaceChildren();
-    state.members.forEach((member) => {
-      const row = document.createElement('div');
-      row.className = 'member-row';
-      const label = document.createElement('strong');
-      label.textContent = member.username;
-      row.appendChild(label);
-      if (member.role === 'owner') {
-        const lock = document.createElement('span');
-        lock.className = 'owner-lock';
-        lock.textContent = 'Owner — niet wijzigbaar';
-        row.appendChild(lock);
-      } else {
-        const select = document.createElement('select');
-        [['rep', 'Verkoper'], ['manager', 'Manager']].forEach(([value, title]) => {
-          const option = document.createElement('option');
-          option.value = value;
-          option.textContent = title;
-          option.selected = member.role === value;
-          select.appendChild(option);
-        });
-        select.addEventListener('change', async () => {
-          try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, role: select.value }) }); showToast('Rol bijgewerkt.'); }
-          catch (error) { showError($('team-error'), error.message); }
-        });
-        row.appendChild(select);
-      }
-      const toggle = document.createElement('button');
-      toggle.type = 'button';
-      toggle.className = 'portal-button';
-      toggle.textContent = member.active ? 'Deactiveren' : 'Activeren';
-      toggle.disabled = member.role === 'owner';
-      toggle.addEventListener('click', async () => {
-        try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, active: !member.active }) }); await loadTeam(); }
-        catch (error) { showError($('team-error'), error.message); }
-      });
-      row.appendChild(toggle);
-      container.appendChild(row);
+    const ordered = [...state.members].sort((a, b) => {
+      const rank = { owner: 0, manager: 1, rep: 2 };
+      return rank[a.role] - rank[b.role] || a.username.localeCompare(b.username);
     });
+    const groups = [
+      { title: 'Managers & Owners', members: ordered.filter((member) => ['owner', 'manager'].includes(member.role)) },
+      { title: 'Reps · Verkopers', members: ordered.filter((member) => member.role === 'rep') }
+    ];
+    groups.forEach((group) => {
+      const section = document.createElement('section'); section.className = 'team-group';
+      const heading = document.createElement('div'); heading.className = 'team-group-head';
+      heading.textContent = group.title;
+      const count = document.createElement('span'); count.textContent = String(group.members.length);
+      heading.appendChild(count); section.appendChild(heading);
+      if (!group.members.length) {
+        const empty = document.createElement('div'); empty.className = 'team-empty'; empty.textContent = 'Nog geen teamleden in deze groep.'; section.appendChild(empty);
+      }
+      group.members.forEach((member) => {
+        const row = document.createElement('div'); row.className = 'member-row';
+        const label = document.createElement('strong'); label.textContent = member.username; row.appendChild(label);
+        if (member.role === 'owner') {
+          const lock = document.createElement('span'); lock.className = 'owner-lock'; lock.textContent = 'Owner · beschermd'; row.appendChild(lock);
+        } else {
+          const select = document.createElement('select');
+          [['rep', 'Rep · Verkoper'], ['manager', 'Manager']].forEach(([value, title]) => {
+            const option = document.createElement('option'); option.value = value; option.textContent = title; option.selected = member.role === value; select.appendChild(option);
+          });
+          select.setAttribute('aria-label', 'Rol van ' + member.username);
+          select.addEventListener('change', async () => {
+            try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, role: select.value }) }); await loadTeam(); showToast('Rol bijgewerkt.'); }
+            catch (error) { showError($('team-error'), error.message); }
+          });
+          row.appendChild(select);
+        }
+        const status = document.createElement('span'); status.className = 'member-status' + (member.active ? '' : ' inactive');
+        status.textContent = member.active ? 'Actief' : 'Inactief'; row.appendChild(status);
+        if (member.role === 'rep' && member.active) {
+          const countBlocks = Number(member.assigned_blocks_count || 0);
+          const level = 1 + Math.floor(countBlocks / 10);
+          const badge = document.createElement('span'); badge.className = 'level-badge';
+          badge.textContent = 'L' + level + ' · ' + countBlocks + ' blokken · ' + Number(member.streak_days || 0) + 'd streak';
+          row.appendChild(badge);
+        }
+        if (member.role !== 'owner') {
+          const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'portal-button';
+          toggle.textContent = member.active ? 'Deactiveren' : 'Activeren';
+          toggle.addEventListener('click', async () => {
+            try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, active: !member.active }) }); await loadTeam(); }
+            catch (error) { showError($('team-error'), error.message); }
+          });
+          row.appendChild(toggle);
+        }
+        section.appendChild(row);
+      });
+      container.appendChild(section);
+    });
+    renderPlannerMemberSuggestions($('planner-member-search').value);
   }
 
   function relativeVisit(value) {
@@ -396,38 +529,209 @@
     const tbody = $('visit-rows');
     tbody.replaceChildren();
     if (!state.visits.length) {
-      const row = document.createElement('tr');
-      const cell = document.createElement('td');
-      cell.colSpan = 5;
-      cell.textContent = 'Nog geen bezoeken gelogd.';
-      row.appendChild(cell);
-      tbody.appendChild(row);
-      return;
+      const row = document.createElement('tr'); const cell = document.createElement('td');
+      cell.colSpan = 6; cell.textContent = 'Nog geen bezoeken of geplande gebieden.'; row.appendChild(cell); tbody.appendChild(row); return;
     }
     state.visits.slice(0, 60).forEach((entry) => {
       const row = document.createElement('tr');
-      const name = document.createElement('td');
-      name.textContent = entry.woonplaats;
-      const municipality = document.createElement('td');
-      municipality.textContent = entry.gemeente || '—';
-      const visits = document.createElement('td');
-      visits.textContent = String(entry.visits);
-      const last = document.createElement('td');
-      last.textContent = relativeVisit(entry.lastVisit);
+      const name = document.createElement('td'); name.textContent = entry.woonplaats;
+      const municipality = document.createElement('td'); municipality.textContent = entry.gemeente || '—';
+      const visits = document.createElement('td'); visits.textContent = String(entry.visits || 0);
+      const planned = document.createElement('td'); planned.textContent = String(entry.planned || 0);
+      const last = document.createElement('td'); last.textContent = relativeVisit(entry.lastVisit);
       const actions = document.createElement('td');
-      const show = document.createElement('button');
-      show.type = 'button';
-      show.className = 'portal-button';
-      show.textContent = 'Toon op kaart';
+      const show = document.createElement('button'); show.type = 'button'; show.className = 'portal-button'; show.textContent = 'Toon op kaart';
       show.addEventListener('click', () => {
         backToMap();
         window.dispatchEvent(new CustomEvent('huischeck:focus-region', { detail: { name: entry.woonplaats } }));
       });
-      actions.appendChild(show);
-      row.append(name, municipality, visits, last, actions);
-      tbody.appendChild(row);
+      actions.appendChild(show); row.append(name, municipality, visits, planned, last, actions); tbody.appendChild(row);
     });
   }
+
+  let selectedPlannerLocation = null;
+  const selectedPlannerMembers = new Map();
+  let plannerLocationTimer = null;
+
+  function plannerMemberMatches(query) {
+    const prefix = String(state.user?.company?.prefix || '').toLowerCase();
+    let normalized = String(query || '').trim().toLowerCase();
+    if (prefix && normalized.startsWith(prefix + '-')) normalized = normalized.slice(prefix.length + 1);
+    if (!normalized) return [];
+    return state.members.filter((member) => member.active && member.role !== 'owner'
+      && (member.username.toLowerCase().endsWith('-' + normalized) || member.username.toLowerCase().includes(normalized)))
+      .sort((a, b) => (a.username.toLowerCase().endsWith('-' + normalized) ? -1 : 0) - (b.username.toLowerCase().endsWith('-' + normalized) ? -1 : 0)
+        || a.username.localeCompare(b.username));
+  }
+
+  function renderPlannerMemberChips() {
+    const chips = $('planner-member-chips'); chips.replaceChildren();
+    selectedPlannerMembers.forEach((member) => {
+      const chip = document.createElement('span'); chip.className = 'planner-chip';
+      const name = document.createElement('span'); name.textContent = member.username;
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', member.username + ' verwijderen');
+      remove.addEventListener('click', () => { selectedPlannerMembers.delete(member.id); renderPlannerMemberChips(); });
+      chip.append(name, remove); chips.appendChild(chip);
+    });
+  }
+
+  function addPlannerMember(member) {
+    selectedPlannerMembers.set(member.id, member);
+    $('planner-member-search').value = '';
+    $('planner-member-suggestions').replaceChildren();
+    $('planner-member-suggestions').classList.remove('open');
+    renderPlannerMemberChips();
+  }
+
+  function renderPlannerMemberSuggestions(query) {
+    const box = $('planner-member-suggestions');
+    if (!box) return;
+    box.replaceChildren();
+    const matches = plannerMemberMatches(query).filter((member) => !selectedPlannerMembers.has(member.id)).slice(0, 7);
+    matches.forEach((member) => {
+      const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion';
+      option.textContent = member.username + ' · ' + (member.role === 'manager' ? 'Manager' : 'Rep');
+      option.addEventListener('click', () => addPlannerMember(member)); box.appendChild(option);
+    });
+    box.classList.toggle('open', matches.length > 0);
+  }
+
+  async function loadPlanner() {
+    const data = await api('/api/planning');
+    const blocks = data.blocks || [];
+    const container = $('planning-blocks'); container.replaceChildren();
+    if (!blocks.length) {
+      const empty = document.createElement('div'); empty.className = 'block-empty'; empty.textContent = 'Nog geen dagblokken gepland.'; container.appendChild(empty); return;
+    }
+    const periodNames = { morning: 'Ochtend', afternoon: 'Middag', full_day: 'Hele dag' };
+    blocks.forEach((block) => {
+      const card = document.createElement('article'); card.className = 'block-card';
+      const head = document.createElement('div'); head.className = 'block-head';
+      const details = document.createElement('div');
+      const title = document.createElement('div'); title.className = 'block-title'; title.textContent = block.location_name;
+      const date = new Date(block.block_date + 'T12:00:00').toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+      const meta = document.createElement('div'); meta.className = 'block-meta';
+      meta.textContent = date + ' · ' + (periodNames[block.period] || block.period) + ' · ' + (block.location_type || 'woonplaats');
+      details.append(title, meta); head.appendChild(details);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'mini-button'; remove.textContent = 'Blok verwijderen';
+      remove.addEventListener('click', async () => {
+        if (!window.confirm('Dit dagblok verwijderen?')) return;
+        try { await api('/api/planning?id=' + encodeURIComponent(block.id), { method: 'DELETE' }); await loadPlanner(); await loadVisits(); window.dispatchEvent(new Event('huischeck:planning-changed')); }
+        catch (error) { showError($('planning-error'), error.message); }
+      });
+      head.appendChild(remove); card.appendChild(head);
+      const assigned = document.createElement('div'); assigned.className = 'block-assignees';
+      (block.members || []).forEach((member) => { const chip = document.createElement('span'); chip.className = 'assigned-chip'; chip.textContent = member.username; assigned.appendChild(chip); });
+      card.appendChild(assigned); container.appendChild(card);
+    });
+  }
+
+  function selectPlannerLocation(doc, type) {
+    const cleaned = (value) => String(value || '').replace(/^\s*gemeente\s+/i, '').trim();
+    const name = type === 'gemeente' ? cleaned(doc.gemeentenaam || doc.weergavenaam)
+      : type === 'wijk' ? cleaned(doc.wijknaam || doc.weergavenaam || doc.buurtnaam)
+        : cleaned(doc.woonplaatsnaam || doc.weergavenaam);
+    if (!name) return;
+    selectedPlannerLocation = {
+      name,
+      type,
+      municipality: cleaned(doc.gemeentenaam || (type === 'gemeente' ? name : '')),
+      mapRegion: cleaned(doc.woonplaatsnaam || (type === 'woonplaats' ? name : name))
+    };
+    $('planner-location-search').value = name;
+    $('planner-location-picked').textContent = (selectedPlannerLocation.municipality ? selectedPlannerLocation.municipality + ' · ' : '') + 'PDOK-gebied geselecteerd';
+    $('planner-location-suggestions').replaceChildren();
+    $('planner-location-suggestions').classList.remove('open');
+  }
+
+  $('planner-location-type').addEventListener('change', () => {
+    selectedPlannerLocation = null; $('planner-location-search').value = ''; $('planner-location-picked').textContent = '';
+  });
+  $('planner-location-search').addEventListener('input', () => {
+    selectedPlannerLocation = null; $('planner-location-picked').textContent = '';
+    window.clearTimeout(plannerLocationTimer);
+    const query = $('planner-location-search').value.trim(); const type = $('planner-location-type').value;
+    const box = $('planner-location-suggestions');
+    if (query.length < 2) { box.replaceChildren(); box.classList.remove('open'); return; }
+    plannerLocationTimer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q: query, fq: 'type:' + type, fl: 'weergavenaam,woonplaatsnaam,gemeentenaam,wijknaam,buurtnaam', rows: '8' });
+        const response = await fetch('https://api.pdok.nl/bzk/locatieserver/search/v3_1/free?' + params.toString(), { headers: { Accept: 'application/json' } });
+        if (!response.ok) throw new Error('PDOK ' + response.status);
+        const data = await response.json(); box.replaceChildren();
+        (data?.response?.docs || []).forEach((doc) => {
+          const preview = type === 'gemeente' ? doc.gemeentenaam || doc.weergavenaam : type === 'wijk' ? doc.wijknaam || doc.weergavenaam : doc.woonplaatsnaam || doc.weergavenaam;
+          if (!preview) return;
+          const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion';
+          const line = document.createElement('span'); line.className = 'suggestion-copy'; line.textContent = String(preview) + (doc.gemeentenaam ? ' · ' + doc.gemeentenaam : '');
+          option.appendChild(line); option.addEventListener('click', () => selectPlannerLocation(doc, type)); box.appendChild(option);
+        });
+        box.classList.toggle('open', box.childElementCount > 0);
+      } catch (error) { showError($('planning-error'), 'PDOK-gebied zoeken lukt niet. ' + error.message); }
+    }, 250);
+  });
+  $('planner-member-search').addEventListener('input', () => renderPlannerMemberSuggestions($('planner-member-search').value));
+  $('planner-member-search').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const member = plannerMemberMatches($('planner-member-search').value).find((entry) => !selectedPlannerMembers.has(entry.id));
+    if (member) addPlannerMember(member);
+  });
+  document.addEventListener('click', (event) => {
+    if (!event.target.closest('.planner-location')) $('planner-location-suggestions').classList.remove('open');
+    if (!event.target.closest('.planner-assignees')) $('planner-member-suggestions').classList.remove('open');
+  });
+  $('planning-form').addEventListener('submit', async (event) => {
+    event.preventDefault(); showError($('planning-error'), '');
+    if (!selectedPlannerLocation) { showError($('planning-error'), 'Selecteer eerst een gebied uit de PDOK-suggesties.'); return; }
+    if (!selectedPlannerMembers.size) { showError($('planning-error'), 'Voeg minimaal één actief teamlid toe.'); return; }
+    try {
+      await api('/api/planning', { method: 'POST', body: JSON.stringify({
+        location_name: selectedPlannerLocation.name, location_type: selectedPlannerLocation.type,
+        map_region: selectedPlannerLocation.mapRegion, municipality: selectedPlannerLocation.municipality,
+        block_date: $('planner-date').value, period: $('planner-period').value,
+        member_ids: Array.from(selectedPlannerMembers.keys())
+      }) });
+      selectedPlannerMembers.clear(); renderPlannerMemberChips();
+      $('planner-location-search').value = ''; $('planner-location-picked').textContent = ''; selectedPlannerLocation = null;
+      await Promise.all([loadPlanner(), loadVisits()]);
+      window.dispatchEvent(new Event('huischeck:planning-changed'));
+      showToast('Dagblok ingepland.');
+    } catch (error) { showError($('planning-error'), error.message); }
+  });
+  const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset()); $('planner-date').value = today.toISOString().slice(0, 10);
+
+  function refreshTeamPreview() {
+    const prefix = String(state.user?.company?.prefix || '').toLowerCase();
+    let code = $('team-code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
+    if (prefix && code.startsWith(prefix + '-')) code = code.slice(prefix.length + 1);
+    $('team-preview').textContent = prefix && code.length >= 2 ? prefix + '-' + code : prefix ? prefix + '-…' : '—';
+  }
+  function closeTeamDialog() {
+    const dialog = $('team-dialog');
+    if (typeof dialog.close === 'function' && dialog.open) dialog.close(); else dialog.removeAttribute('open');
+  }
+  $('team-add').addEventListener('click', () => {
+    $('team-form').reset(); showError($('team-form-error'), '');
+    document.querySelectorAll('.role-choice-pill').forEach((button) => button.classList.toggle('active', button.dataset.role === 'rep'));
+    $('team-form').dataset.role = 'rep'; refreshTeamPreview();
+    if (typeof $('team-dialog').showModal === 'function') $('team-dialog').showModal(); else $('team-dialog').setAttribute('open', '');
+  });
+  $('team-code').addEventListener('input', refreshTeamPreview);
+  document.querySelectorAll('.role-choice-pill').forEach((button) => button.addEventListener('click', () => {
+    $('team-form').dataset.role = button.dataset.role;
+    document.querySelectorAll('.role-choice-pill').forEach((entry) => entry.classList.toggle('active', entry === button));
+  }));
+  $('close-team').addEventListener('click', closeTeamDialog);
+  $('cancel-team').addEventListener('click', closeTeamDialog);
+  $('team-form').addEventListener('submit', async (event) => {
+    event.preventDefault(); showError($('team-form-error'), '');
+    try {
+      const data = await api('/api/team', { method: 'POST', body: JSON.stringify({ code: $('team-code').value, role: $('team-form').dataset.role || 'rep' }) });
+      closeTeamDialog(); await loadTeam();
+      showToast(data.member.username + ' aangemaakt · startwachtwoord: huischeck');
+    } catch (error) { showError($('team-form-error'), error.message); }
+  });
 
   async function loadCompanies() {
     const data = await api('/api/companies');
@@ -470,7 +774,9 @@
     $('manager-company').textContent = state.user.company?.name || '';
     showError($('rules-error'), '');
     loadRules().catch((error) => showError($('rules-error'), error.message));
-    loadTeam().catch((error) => showError($('team-error'), error.message));
+    loadTeam()
+      .catch((error) => showError($('team-error'), error.message))
+      .then(() => loadPlanner().catch((error) => showError($('planning-error'), error.message)));
     loadVisits().catch((error) => showError($('visits-error'), error.message));
   }
 
@@ -496,16 +802,6 @@
   $('pill-owner').addEventListener('click', openOwner);
   $('manager-back').addEventListener('click', backToMap);
   $('owner-back').addEventListener('click', backToMap);
-
-  $('add-rule').addEventListener('click', async () => {
-    try {
-      await api('/api/rules', {
-        method: 'POST',
-        body: JSON.stringify({ gemeentenaam: 'Nieuwe gemeente', max_woz_2024: 477000, green_labels: [], yellow_labels: [] })
-      });
-      await loadRules();
-    } catch (error) { showError($('rules-error'), error.message); }
-  });
 
   $('visit-refresh').addEventListener('click', () => {
     showError($('visits-error'), '');
