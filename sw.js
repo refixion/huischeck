@@ -1,4 +1,4 @@
-const CACHE_NAME = 'huischeck-shell-v24';
+const CACHE_NAME = 'huischeck-shell-v25';
 const APP_SHELL = ['./', './index.html', './app.js', './auth.js', './manifest.webmanifest', './manifest.json', './favicon.png', './apple-touch-icon.png', './icon.svg'];
 
 self.addEventListener('install', (event) => {

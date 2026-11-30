@@ -36,28 +36,6 @@
     return data;
   }
 
-  // Tijdelijk: toont welke sleutels de server ziet en of de database antwoordt.
-  async function showDiagnostics() {
-    const box = $('auth-debug');
-    if (!box) return;
-    box.hidden = false;
-    box.textContent = 'Diagnose laden…';
-    try {
-      const response = await fetch('/api/health', { cache: 'no-store' });
-      const data = await response.json();
-      const flag = (value) => (value ? 'Geladen' : 'ONTBREEKT');
-      box.textContent = [
-        'SUPABASE_URL: ' + flag(data.supabaseUrl),
-        'SUPABASE_SERVICE_ROLE_KEY: ' + flag(data.supabaseServiceRoleKey),
-        'EP_ONLINE_API_KEY: ' + flag(data.epOnlineApiKey),
-        'Database: ' + data.database,
-        'Host: ' + data.host
-      ].join('\n');
-    } catch (error) {
-      box.textContent = 'Diagnose mislukt: ' + (error.message || 'onbekende fout');
-    }
-  }
-
   function hidePortals() {
     managerPage.hidden = true;
     ownerPage.hidden = true;
@@ -188,7 +166,6 @@
     appMain.hidden = true;
     hidePortals();
     authScreen.hidden = false;
-    showDiagnostics();
     window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: null } }));
   }
 
@@ -200,9 +177,7 @@
       return data.user;
     } catch (error) {
       showAuth();
-      // Bij een serverfout op de startpagina ook de diagnose tonen.
       showError(authError, 'Sessie controleren mislukt: ' + (error.message || 'onbekende fout'));
-      showDiagnostics();
       return null;
     }
   }
@@ -216,15 +191,15 @@
       : 'Log in met je bedrijfscode, bijvoorbeeld fdst-thopi.';
     $('auth-submit').textContent = registering ? 'Registreren' : 'Inloggen';
     $('auth-switch').textContent = registering ? 'Al een account? Inloggen' : 'Nog geen account? Registreren';
-    $('auth-password').autocomplete = registering ? 'new-password' : 'current-password';
+    $('password').autocomplete = registering ? 'new-password' : 'current-password';
     showError(authError, '');
   });
 
   authForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     event.stopPropagation();
-    const username = $('auth-username').value.trim().toLowerCase();
-    const password = $('auth-password').value;
+    const username = $('username').value.trim().toLowerCase();
+    const password = $('password').value;
     showError(authError, '');
     try {
       if (registering) {
@@ -235,12 +210,11 @@
         return;
       }
       const data = await api('/api/auth/login', { method: 'POST', body: JSON.stringify({ username, password }) });
-      $('auth-password').value = '';
+      $('password').value = '';
       showApp(data.user);
     } catch (error) {
       // Foutmelding blijft staan: geen herlaad, geen terugsprong naar het begin.
       showError(authError, 'Inloggen mislukt: ' + (error.message || 'onbekende fout'));
-      showDiagnostics();
     }
   });
 
