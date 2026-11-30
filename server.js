@@ -287,6 +287,60 @@ async function rulesHandler(request, response, url, user) {
   sendJson(response, 405, { error: 'Methode niet toegestaan.' });
 }
 
+// Bezoeklog per woonplaats: voedt de kansscore op de regionale kaart
+// en de sectie "Bezochte regio's & plaatsen" in het Managerportaal.
+async function visitsHandler(request, response, url, user) {
+  if (request.method === 'GET') {
+    const rows = await db('visits', {
+      company_id: 'eq.' + user.company_id,
+      select: 'woonplaats,gemeente,label,visited_at',
+      order: 'visited_at.desc',
+      limit: '3000'
+    });
+    const regions = new Map();
+    rows.forEach((row) => {
+      const name = String(row.woonplaats || '').trim();
+      if (!name) return;
+      const key = name.toLowerCase();
+      const entry = regions.get(key) || { woonplaats: name, gemeente: '', visits: 0, lastVisit: '', labels: {} };
+      entry.visits += 1;
+      if (!entry.gemeente && row.gemeente) entry.gemeente = String(row.gemeente);
+      if (!entry.lastVisit) entry.lastVisit = row.visited_at;
+      const label = String(row.label || '').trim().toUpperCase();
+      const group = /^A(\+{1,4})?$/.test(label) ? 'A' : /^[B-G]$/.test(label) ? label : 'unknown';
+      entry.labels[group] = (entry.labels[group] || 0) + 1;
+      regions.set(key, entry);
+    });
+    sendJson(response, 200, { regions: Array.from(regions.values()) });
+    return;
+  }
+
+  if (request.method === 'POST') {
+    const body = await readBody(request);
+    const woonplaats = String(body.woonplaats || '').trim().slice(0, 120);
+    if (!woonplaats) { sendJson(response, 400, { error: 'Geen woonplaats opgegeven.' }); return; }
+    const gemeente = String(body.gemeente || '').trim().slice(0, 120);
+    const postcode = String(body.postcode || '').replace(/\s+/g, '').toUpperCase().slice(0, 6);
+    const rawLabel = String(body.label || '').trim().toUpperCase();
+    const label = /^(?:A\+{0,4}|[B-G])$/.test(rawLabel) ? rawLabel : null;
+    await db('visits', {
+      columns: 'company_id,user_id,woonplaats,gemeente,postcode,label',
+      values: JSON.stringify([{ company_id: user.company_id, user_id: user.id, woonplaats, gemeente, postcode, label }])
+    });
+    sendJson(response, 201, { ok: true });
+    return;
+  }
+
+  if (request.method === 'DELETE') {
+    if (!requireRole(user, ['manager', 'owner'])) { sendJson(response, 403, { error: 'Alleen managers en owners.' }); return; }
+    await db('visits', { company_id: 'eq.' + user.company_id, method: 'delete' });
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+
+  sendJson(response, 405, { error: 'Methode niet toegestaan.' });
+}
+
 async function teamHandler(request, response, url, user) {
   if (!requireRole(user, ['manager', 'owner'])) { sendJson(response, 403, { error: 'Alleen managers en owners.' }); return; }
   if (request.method === 'GET') {
@@ -583,6 +637,12 @@ const server = http.createServer(async (request, response) => {
       const user = await currentUser(request);
       if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
       await rulesHandler(request, response, url, user);
+      return;
+    }
+    if (url.pathname === '/api/visits') {
+      const user = await currentUser(request);
+      if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+      await visitsHandler(request, response, url, user);
       return;
     }
     if (url.pathname === '/api/team') {

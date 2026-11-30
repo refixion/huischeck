@@ -23,12 +23,24 @@
   };
 
   let heatMode = 0;
+  const REGION_ZOOM_MAX = 15;
+  const BUILDING_ZOOM_MIN = 16;
+  let regionStats = new Map();
+  let regionStatsLoading = false;
+  let regionTimer = null;
+  let regionController = null;
+  let selectedRegionLayer = null;
+  let selectedRegionName = '';
+  let localCountsCache = null;
+  let visitTimer = null;
+  const loggedVisits = new Set();
   const LABEL_CACHE_KEY = 'huischeck-label-cache-v1';
   const labelCache = loadLabelCache();
   const rentalCache = new Map();
   let rentalRequestId = 0;
   let labelQueueTimer = null;
   let labelJob = null;
+  let labelKeyWarned = false;
   const pendingLabels = new Set();
 
   function loadLabelCache() {
@@ -36,7 +48,7 @@
       const stored = JSON.parse(localStorage.getItem(LABEL_CACHE_KEY) || '{}');
       const map = new Map();
       Object.entries(stored).forEach(([key, value]) => {
-        if (value && typeof value.label === 'string') map.set(key, { label: value.label, time: Number(value.time) || 0 });
+        if (value && typeof value.label === 'string') map.set(key, { label: value.label, time: Number(value.time) || 0, city: String(value.city || '') });
       });
       return map;
     } catch (_) { return new Map(); }
@@ -53,14 +65,47 @@
     return String(postcode || '').replace(/\s+/g, '').toUpperCase() + '|' + String(number || '').trim();
   }
 
+  // Energielabelkleuren: A of beter donkergroen, B lichtgroen, C geel,
+  // D lichtoranje, E t/m G rood en geen label neutraal grijs.
   function heatColor(label) {
-    if (!label) return HEAT_STYLES.unknown;
-    const value = String(label).toUpperCase();
-    if (/^A\+*$/.test(value) || value === 'B') return '#16A34A';
-    if (value === 'C') return '#65A30D';
-    if (value === 'D' || value === 'E') return '#F59E0B';
-    if (value === 'F' || value === 'G') return '#DC2626';
-    return HEAT_STYLES.unknown.fillColor;
+    const value = String(label || '').trim().toUpperCase();
+    if (!value) return '#9ca3af';
+    if (/^A(\+{1,4})?$/.test(value)) return '#16a34a';
+    if (value === 'B') return '#22c55e';
+    if (value === 'C') return '#eab308';
+    if (value === 'D') return '#f97316';
+    if (/^[EFG]$/.test(value)) return '#dc2626';
+    return '#9ca3af';
+  }
+
+  // Sleutel per BAG-pand. Gebruikt het midden van de bounding box, net als de
+  // reverse-geocoding, zodat adres en label altijd bij hetzelfde pand horen.
+  const buildingLabels = new Map();
+
+  function featureCenterKey(feature) {
+    const geometry = feature && feature.geometry;
+    if (!geometry || !geometry.coordinates) return '';
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLng = Infinity;
+    let maxLng = -Infinity;
+    const walk = (coords) => {
+      if (!Array.isArray(coords)) return;
+      if (typeof coords[0] === 'number') {
+        const lng = Number(coords[0]);
+        const lat = Number(coords[1]);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        return;
+      }
+      coords.forEach(walk);
+    };
+    walk(geometry.coordinates);
+    if (!Number.isFinite(minLat) || !Number.isFinite(minLng)) return '';
+    return ((minLat + maxLat) / 2).toFixed(6) + ',' + ((minLng + maxLng) / 2).toFixed(6);
   }
 
   const map = L.map('map', { zoomControl: false, tap: true }).setView([52.1326, 5.2913], 8);
@@ -99,6 +144,14 @@
   const rulesDialog = document.getElementById('rules-dialog');
   const rulesTabs = document.getElementById('rules-tabs');
   const rulesBody = document.getElementById('rules-body');
+  const regionCard = document.getElementById('region-card');
+  const regionCardName = document.getElementById('region-name');
+  const regionCardPlace = document.getElementById('region-place');
+  const regionCardScore = document.getElementById('region-score');
+  const regionCardBand = document.getElementById('region-label');
+  const regionCardLabels = document.getElementById('region-labels');
+  const regionCardVisits = document.getElementById('region-visits');
+  const regionCloseButton = document.getElementById('region-close');
 
   let selectedHouse = null;
   let wozData = null;
@@ -265,6 +318,7 @@
     loadWozValue(house);
     loadRentalHint(house);
     refreshNeighbours(house);
+    scheduleVisitLog(house);
   }
 
   function rememberHouse(house) {
@@ -548,9 +602,20 @@
     }
   }).addTo(map);
 
+  // Woonplaatsen voor het kansrijke-regio-overzicht (alleen op regionaal zoomniveau).
+  const regionLayer = L.geoJSON(null, {
+    style: (feature) => regionStyle(feature),
+    onEachFeature: (feature, layer) => {
+      layer.on('click', (event) => {
+        L.DomEvent.stopPropagation(event);
+        selectRegionLayer(layer);
+      });
+    }
+  });
+
   function scheduleBuildingsLoad() {
     window.clearTimeout(buildingTimer);
-    if (map.getZoom() < 16) {
+    if (map.getZoom() < BUILDING_ZOOM_MIN) {
       if (buildingController) { buildingController.abort(); buildingController = null; }
       buildingLayer.clearLayers();
       selectedBuildingLayer = null;
@@ -578,6 +643,8 @@
       buildingLayer.clearLayers();
       selectedBuildingLayer = null;
       if (data && Array.isArray(data.features)) buildingLayer.addData(data);
+      // De labels starten pas nadat de panden op de kaart staan.
+      if (heatMode === 2) scheduleVisibleLabels();
     } catch (error) {
       if (error.name !== 'AbortError' && controller === buildingController) showToast('Gebouwen laden lukt nu niet.');
     }
@@ -726,13 +793,12 @@
     } catch (_) { return false; }
   }
 
-  copyButton.addEventListener('click', () => {
+  copyButton.addEventListener('click', async () => {
     if (!selectedHouse) return;
-    try { window.location.href = 'briggs://'; }
-    catch (_) { /* desktop of app niet aanwezig */ }
-    window.setTimeout(() => {
-      if (!document.hidden) showToast('Briggs niet geopend? Installeer de app of open Briggs op je telefoon.');
-    }, 900);
+    const address = fullAddress(selectedHouse);
+    const copied = await copyText(address);
+    // Geen briggs:// meer openen: iOS Safari meldt dan dat het adres ongeldig is.
+    showToast(copied ? 'Adres gekopieerd! Plak dit in de Briggs-app.' : 'Kopiëren lukte niet. Typ het adres over in Briggs.');
   });
   wozButton.addEventListener('click', async () => {
     if (!selectedHouse || wozButton.disabled) return;
@@ -843,8 +909,14 @@
   function cacheLabel(house, label) {
     if (!house.postcode || !house.number) return;
     const key = labelKey(house.postcode, house.number);
-    if (label) labelCache.set(key, { label, time: Date.now() });
-    else labelCache.set(key, { label: '', time: Date.now() });
+    const entry = { label: label || '', time: Date.now(), city: String(house.city || '') };
+    labelCache.set(key, entry);
+    // Het aangeklikte pand meteen dezelfde kleur geven in de energielabel-kaart.
+    if (selectedBuildingLayer) {
+      const geoKey = featureCenterKey(selectedBuildingLayer.feature);
+      if (geoKey) buildingLabels.set(geoKey, entry);
+    }
+    localCountsCache = null;
     persistLabelCache();
     refreshMapStyles();
   }
@@ -967,9 +1039,22 @@
 
   window.addEventListener('huischeck:session', (event) => {
     sessionUser = event.detail.user;
-    if (sessionUser) loadAllRules();
-    else serverRules = [];
+    if (sessionUser) {
+      loadAllRules();
+      regionStats = new Map();
+      regionStatsLoading = false;
+      loadRegionStats();
+    } else {
+      serverRules = [];
+      regionStats = new Map();
+      regionStatsLoading = false;
+    }
     renderInsights();
+  });
+
+  // Vanuit het Managerportaal: woonplaats op de kaart tonen.
+  window.addEventListener('huischeck:focus-region', (event) => {
+    focusRegion(event.detail?.name || '');
   });
 
   function rentalKey(house) {
@@ -1037,24 +1122,26 @@
       return HEAT_STYLES.new;
     }
     if (heatMode === 2) {
+      const base = { fillColor: '#9ca3af', fillOpacity: 0.72, color: '#6b7280', weight: 1.3, bubblingMouseEvents: false };
+      const geoKey = featureCenterKey(feature);
       const house = normalizeHouse(feature?.properties || {});
-      const key = labelKey(house.postcode, house.number);
-      const cached = labelCache.get(key);
-      const style = { ...HEAT_STYLES.unchecked };
-      if (cached?.label) {
-        style.fillColor = heatColor(cached.label);
-        style.color = style.fillColor;
-      } else if (pendingLabels.has(key)) {
-        style.fillColor = '#93C5FD';
-        style.color = '#6B9BC4';
+      const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
+      const entry = buildingLabels.get(geoKey) || addressEntry;
+      if (entry && entry.label) {
+        const color = heatColor(entry.label);
+        return { fillColor: color, fillOpacity: 0.88, color: color, weight: 1.3, bubblingMouseEvents: false };
       }
-      return style;
+      if (entry) return base;
+      if (geoKey && pendingLabels.has(geoKey)) {
+        return { fillColor: '#93C5FD', fillOpacity: 0.8, color: '#6B9BC4', weight: 1.3, bubblingMouseEvents: false };
+      }
+      return base;
     }
     return DEFAULT_STYLE;
   }
 
   function refreshMapStyles() {
-    if (!buildingLayer || heatMode === 0) return;
+    if (!buildingLayer) return;
     buildingLayer.eachLayer((layer) => {
       if (layer !== selectedBuildingLayer) layer.setStyle(styleForFeature(layer.feature));
     });
@@ -1078,68 +1165,132 @@
       const data = await response.json();
       const doc = data?.response?.docs?.[0];
       const house = doc ? normalizeHouse(doc, center.lat, center.lng) : null;
-      const result = house && house.postcode && house.number ? { postcode: house.postcode, number: house.number } : null;
+      const result = house && house.postcode && house.number
+        ? { postcode: house.postcode, number: house.number, city: house.city }
+        : null;
       addressCache.set(key, result);
       return result;
     } catch (_) {
-      addressCache.set(key, null);
+      // Niet cachen: een volgende ronde mag het opnieuw proberen.
       return null;
     }
   }
 
   function visibleLayers() {
-    if (!buildingLayer || map.getZoom() < 17) return [];
-    const bounds = map.getBounds();
+    if (!buildingLayer || map.getZoom() < BUILDING_ZOOM_MIN) return [];
+    const bounds = map.getBounds().pad(0.05);
     const layers = [];
     buildingLayer.eachLayer((layer) => {
       if (bounds.contains(layer.getBounds().getCenter())) layers.push(layer);
     });
-    return layers.slice(0, 100);
+    return layers.slice(0, 80);
+  }
+
+  // Haalt het energielabel van één pand op en kleurt het zodra het binnen is.
+  async function labelForLayer(layer) {
+    const geoKey = featureCenterKey(layer.feature);
+    if (!geoKey) return;
+    if (buildingLabels.has(geoKey)) { refreshBuildingStyle(layer); return; }
+    const address = await addressForLayer(layer);
+    if (!address) {
+      buildingLabels.set(geoKey, { label: '', time: Date.now() });
+      refreshBuildingStyle(layer);
+      return;
+    }
+    const addressKey = labelKey(address.postcode, address.number);
+    const known = labelCache.get(addressKey);
+    if (known) {
+      buildingLabels.set(geoKey, known);
+      refreshBuildingStyle(layer);
+      return;
+    }
+    pendingLabels.add(geoKey);
+    refreshBuildingStyle(layer);
+    try {
+      const params = new URLSearchParams({ postcode: address.postcode.replace(/\s+/g, ''), huisnummer: address.number });
+      const headers = { Accept: 'application/json' };
+      let key = '';
+      try { key = localStorage.getItem(EP_KEY) || ''; } catch (_) { /* opslag kan uitgeschakeld zijn */ }
+      if (key) headers['X-EP-Online-Key'] = key;
+      const response = await fetch('/api/energielabel?' + params.toString(), { headers, cache: 'no-store' });
+      let label = '';
+      if (response.status === 200) {
+        const text = await response.text();
+        let data;
+        try { data = JSON.parse(text); } catch (_) { data = null; }
+        const record = Array.isArray(data) ? data[0] : data;
+        const raw = record?.Energieklasse || record?.energieklasse || record?.label;
+        if (/^(?:A\+{0,4}|[B-G])$/i.test(String(raw || ''))) label = String(raw).toUpperCase();
+      } else if (response.status === 404) {
+        label = '';
+      } else if (response.status === 503 || response.status === 401) {
+        // Zonder EP-Online-sleutel of sessie heeft doorzoeken geen zin: één keer melden.
+        pendingLabels.delete(geoKey);
+        refreshBuildingStyle(layer);
+        if (!labelKeyWarned) {
+          labelKeyWarned = true;
+          const text = await response.text().catch(() => '');
+          showToast(text.includes('EP_ONLINE_API_KEY')
+            ? 'EP-Online-sleutel ontbreekt op de server; kaartkleuren werken niet.'
+            : 'Geen toegang tot EP-Online. Log opnieuw in.');
+        }
+        return;
+      } else {
+        pendingLabels.delete(geoKey);
+        refreshBuildingStyle(layer);
+        return;
+      }
+      const entry = { label, time: Date.now(), city: address.city || '' };
+      buildingLabels.set(geoKey, entry);
+      labelCache.set(addressKey, entry);
+      localCountsCache = null;
+      persistLabelCache();
+    } catch (_) {
+      /* volgende ronde opnieuw */
+    } finally {
+      pendingLabels.delete(geoKey);
+      refreshBuildingStyle(layer);
+    }
+  }
+
+  function refreshBuildingStyle(layer) {
+    if (!layer || layer === selectedBuildingLayer) return;
+    layer.setStyle(styleForFeature(layer.feature));
   }
 
   async function fetchVisibleLabels() {
-    if (heatMode !== 2) return;
+    if (heatMode !== 2 || map.getZoom() < BUILDING_ZOOM_MIN) return;
     if (labelJob?.running) { labelJob.pending = true; return; }
     labelJob = { running: true, pending: false };
     const layers = visibleLayers();
     const active = document.getElementById('label-progress');
-    if (active) active.textContent = layers.length ? 'Labels laden… (' + layers.length + ')' : '';
+    let done = 0;
+    // Meteen lichtblauw tonen voor alles wat nog geen label heeft.
+    layers.forEach((layer) => {
+      const geoKey = featureCenterKey(layer.feature);
+      if (geoKey && !buildingLabels.has(geoKey)) pendingLabels.add(geoKey);
+    });
+    refreshMapStyles();
+    if (active) active.textContent = layers.length ? 'Labels laden… 0/' + layers.length : 'Geen panden in beeld';
     const queue = layers.slice();
-    const workers = Array.from({ length: Math.min(5, queue.length) }, async () => {
+    const total = queue.length;
+    const workers = Array.from({ length: Math.min(5, total) }, async () => {
       while (queue.length) {
         const layer = queue.shift();
-        const key = buildingKey(layer);
-        const address = await addressForLayer(layer);
-        if (!address) continue;
-        const labelKeyName = labelKey(address.postcode, address.number);
-        if (labelCache.has(labelKeyName)) continue;
-        pendingLabels.add(labelKeyName);
-        refreshMapStyles();
-        try {
-          const params = new URLSearchParams({ postcode: address.postcode.replace(/\s+/g, ''), huisnummer: address.number });
-          const response = await fetch('/api/energielabel?' + params.toString(), { headers: { Accept: 'application/json' }, cache: 'no-store' });
-          let label = '';
-          if (response.status === 200) {
-            const text = await response.text();
-            let data;
-            try { data = JSON.parse(text); } catch (_) { data = null; }
-            const record = Array.isArray(data) ? data[0] : data;
-            const raw = record?.Energieklasse || record?.energieklasse || record?.label;
-            if (/^(?:A\+{0,4}|[B-G])$/i.test(String(raw || ''))) label = String(raw).toUpperCase();
-          }
-          labelCache.set(labelKeyName, { label, time: Date.now() });
-          refreshMapStyles();
-        } catch (_) { /* volgende adres */ }
-        finally {
-          pendingLabels.delete(labelKeyName);
-          refreshMapStyles();
-        }
+        await labelForLayer(layer);
+        done += 1;
+        if (active) active.textContent = 'Labels laden… ' + Math.min(done, total) + '/' + total;
       }
     });
     await Promise.all(workers);
-    persistLabelCache();
     labelJob.running = false;
-    if (active) active.textContent = '';
+    if (active) {
+      const colored = layers.filter((layer) => {
+        const entry = buildingLabels.get(featureCenterKey(layer.feature));
+        return entry && entry.label;
+      }).length;
+      active.textContent = layers.length ? colored + '/' + layers.length + ' met label' : '';
+    }
     if (labelJob.pending) {
       labelJob.pending = false;
       scheduleVisibleLabels();
@@ -1153,11 +1304,18 @@
 
   const LEGENDS = {
     1: { title: 'Bouwjaar', items: [['#e1573c', '< 1975'], ['#f2c53d', '1975–1992'], ['#4ba96b', '> 1992'], ['#aebbc6', 'Onbekend']] },
-    2: { title: 'Energielabel', items: [['#16A34A', 'A–B'], ['#65A30D', 'C'], ['#F59E0B', 'D/E'], ['#DC2626', 'F/G'], ['#94A3B8', 'Geen label'], ['#93C5FD', 'Laden']] }
+    2: { title: 'Energielabel', items: [['#16a34a', 'A++ t/m A'], ['#22c55e', 'B'], ['#eab308', 'C'], ['#f97316', 'D'], ['#dc2626', 'E t/m G'], ['#9ca3af', 'Geen label']] },
+    region: { title: 'Kansrijke regio', items: [['#16a34a', 'Zeer kansrijk'], ['#84cc16', 'Kansrijk'], ['#f59e0b', 'Matig'], ['#dc2626', 'Verzadigd']] }
   };
 
+  function legendForMode() {
+    if (heatMode === 1) return LEGENDS[1];
+    if (heatMode === 2) return map.getZoom() <= REGION_ZOOM_MAX ? LEGENDS.region : LEGENDS[2];
+    return null;
+  }
+
   function renderLegend() {
-    const config = LEGENDS[heatMode];
+    const config = legendForMode();
     legend.hidden = !config;
     if (!config) return;
     legendTitle.textContent = config.title;
@@ -1173,6 +1331,356 @@
     });
   }
 
+  // ---- Kansrijke regio: score per woonplaats ----
+
+  function regionKey(name) {
+    return String(name || '').trim().toLowerCase();
+  }
+
+  function regionEntry(name) {
+    return regionStats.get(regionKey(name)) || null;
+  }
+
+  function labelGroup(label) {
+    const value = String(label || '').trim().toUpperCase();
+    if (/^A(\+{1,4})?$/.test(value)) return 'A';
+    if (/^[B-G]$/.test(value)) return value;
+    return 'unknown';
+  }
+
+  function localLabelCounts(name) {
+    if (!localCountsCache) {
+      localCountsCache = new Map();
+      labelCache.forEach((entry) => {
+        const key = regionKey(entry.city);
+        if (!key) return;
+        const counts = localCountsCache.get(key) || {};
+        const group = labelGroup(entry.label);
+        counts[group] = (counts[group] || 0) + 1;
+        localCountsCache.set(key, counts);
+      });
+    }
+    return localCountsCache.get(regionKey(name)) || {};
+  }
+
+  function regionLabels(name) {
+    const entry = regionEntry(name);
+    const counts = { ...(entry?.labels || {}) };
+    Object.entries(localLabelCounts(name)).forEach(([group, value]) => {
+      counts[group] = Math.max(Number(counts[group] || 0), Number(value) || 0);
+    });
+    return counts;
+  }
+
+  // Kansscore 0-100: slechte of ontbrekende labels verhogen de kans,
+  // en eerder of recenter bezoek door het team verlaagt de kans.
+  function regionScore(name) {
+    const entry = regionEntry(name);
+    const labels = regionLabels(name);
+    const known = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].reduce((sum, group) => sum + Number(labels[group] || 0), 0);
+    const missing = Number(labels.unknown || 0);
+    const sample = known + missing;
+    const visits = Number(entry?.visits || 0);
+    const lastVisit = entry?.lastVisit ? Date.parse(entry.lastVisit) : 0;
+    const days = lastVisit ? (Date.now() - lastVisit) / 86400000 : Infinity;
+    let score = 58;
+    if (sample >= 3) {
+      const poor = ['C', 'D', 'E', 'F', 'G'].reduce((sum, group) => sum + Number(labels[group] || 0), 0) + missing;
+      score = 30 + Math.round(65 * (poor / sample));
+    }
+    if (!visits) score += 15;
+    else {
+      score -= Math.min(28, visits * 5);
+      if (days <= 60) score -= 12;
+      else if (days <= 180) score -= 6;
+    }
+    return Math.max(0, Math.min(100, Math.round(score)));
+  }
+
+  function regionColor(score) {
+    if (score >= 70) return '#16a34a';
+    if (score >= 55) return '#84cc16';
+    if (score >= 40) return '#f59e0b';
+    return '#dc2626';
+  }
+
+  function regionBand(score) {
+    if (score >= 70) return 'zeer kansrijk';
+    if (score >= 55) return 'kansrijk';
+    if (score >= 40) return 'matig';
+    return 'verzadigd of minder geschikt';
+  }
+
+  function scoreClass(score) {
+    if (score >= 70) return 'score-green';
+    if (score >= 55) return 'score-lime';
+    if (score >= 40) return 'score-amber';
+    return 'score-red';
+  }
+
+  function regionStyle(feature) {
+    const score = regionScore(feature?.properties?.woonplaats || '');
+    return { fillColor: regionColor(score), fillOpacity: 0.5, color: '#124d2a', weight: 1.2 };
+  }
+
+  function dominantLabelText(labels) {
+    const order = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'unknown'];
+    let best = '';
+    let bestCount = 0;
+    order.forEach((group) => {
+      const count = Number(labels[group] || 0);
+      if (count > bestCount) { bestCount = count; best = group; }
+    });
+    if (!best) return 'nog geen energielabels bekend';
+    if (best === 'unknown') return 'vooral geen of onbekend label';
+    if (best === 'A') return 'vooral label A of hoger';
+    return 'vooral label ' + best;
+  }
+
+  function labelSummary(labels) {
+    const parts = [];
+    ['A', 'B', 'C', 'D', 'E', 'F', 'G'].forEach((group) => {
+      if (Number(labels[group] || 0)) parts.push(group + ' ' + labels[group] + '×');
+    });
+    if (Number(labels.unknown || 0)) parts.push('geen ' + labels.unknown + '×');
+    return parts.length ? parts.join(' · ') : 'nog geen energielabels bekend';
+  }
+
+  function relativeDays(value) {
+    const time = Date.parse(String(value || ''));
+    if (!Number.isFinite(time)) return 'onbekend';
+    const days = Math.floor((Date.now() - time) / 86400000);
+    if (days <= 0) return 'vandaag';
+    if (days === 1) return 'gisteren';
+    if (days < 31) return days + ' dagen geleden';
+    if (days < 365) return Math.round(days / 30) + ' maanden geleden';
+    return cleanDate(value);
+  }
+
+  async function reverseMunicipality(lat, lng) {
+    try {
+      const params = new URLSearchParams({ lat: String(lat), lon: String(lng), type: 'woonplaats', fl: '*', rows: '1' });
+      const response = await fetch(PDOK + '/reverse?' + params.toString(), { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+      if (!response.ok) return '';
+      const data = await response.json();
+      return String(data?.response?.docs?.[0]?.gemeentenaam || '').trim();
+    } catch (_) { return ''; }
+  }
+
+  function resetRegionSelection() {
+    if (selectedRegionLayer && regionLayer.hasLayer(selectedRegionLayer)) {
+      selectedRegionLayer.setStyle(regionStyle(selectedRegionLayer.feature));
+    }
+    selectedRegionLayer = null;
+  }
+
+  async function renderRegionCard(name) {
+    if (!regionCard) return;
+    const entry = regionEntry(name);
+    const labels = regionLabels(name);
+    const score = regionScore(name);
+    const visits = Number(entry?.visits || 0);
+    regionCardName.textContent = name || 'Woonplaats';
+    regionCardPlace.textContent = entry?.gemeente || 'Gemeente onbekend';
+    regionCardScore.textContent = score + '%';
+    regionCardScore.className = 'region-score ' + scoreClass(score);
+    regionCardBand.textContent = 'Kansrijk: ' + regionBand(score);
+    regionCardLabels.textContent = dominantLabelText(labels) + ' (' + labelSummary(labels) + ')';
+    regionCardVisits.textContent = visits
+      ? 'Bezocht: ' + visits + '× door het team · laatst ' + relativeDays(entry.lastVisit)
+      : 'Nog niet bezocht door het team';
+    regionCard.hidden = false;
+    if (!entry?.gemeente && selectedRegionLayer) {
+      const center = selectedRegionLayer.getBounds().getCenter();
+      const municipality = await reverseMunicipality(center.lat, center.lng);
+      if (regionCardName.textContent === name && municipality && regionCardPlace.textContent === 'Gemeente onbekend') {
+        regionCardPlace.textContent = municipality;
+      }
+    }
+  }
+
+  function selectRegionLayer(layer) {
+    resetRegionSelection();
+    selectedRegionLayer = layer;
+    selectedRegionName = String(layer.feature?.properties?.woonplaats || '').trim();
+    layer.setStyle({ fillOpacity: 0.8, weight: 2.4, color: '#0b4ea8' });
+    layer.bringToFront();
+    renderRegionCard(selectedRegionName);
+  }
+
+  function hideRegionCard() {
+    resetRegionSelection();
+    selectedRegionName = '';
+    if (regionCard) regionCard.hidden = true;
+  }
+
+  const REGION_MAX_POINTS = 260;
+
+  function decimateRing(ring) {
+    if (!Array.isArray(ring) || ring.length <= REGION_MAX_POINTS) return ring;
+    const step = ring.length / REGION_MAX_POINTS;
+    const result = [];
+    for (let index = 0; index < REGION_MAX_POINTS; index += 1) result.push(ring[Math.floor(index * step)]);
+    result.push(ring[ring.length - 1]);
+    return result;
+  }
+
+  function simplifyGeometry(geometry) {
+    if (!geometry || !geometry.coordinates) return geometry;
+    if (geometry.type === 'Polygon') {
+      return { type: 'Polygon', coordinates: geometry.coordinates.map(decimateRing) };
+    }
+    if (geometry.type === 'MultiPolygon') {
+      return { type: 'MultiPolygon', coordinates: geometry.coordinates.map((polygon) => polygon.map(decimateRing)) };
+    }
+    return geometry;
+  }
+
+  function simplifyFeatures(features) {
+    return features.map((feature) => (feature && feature.geometry
+      ? { ...feature, geometry: simplifyGeometry(feature.geometry) }
+      : feature));
+  }
+
+  async function loadRegions() {
+    if (regionController) regionController.abort();
+    regionController = new AbortController();
+    const controller = regionController;
+    const bounds = map.getBounds();
+    const bbox = [bounds.getSouth(), bounds.getWest(), bounds.getNorth(), bounds.getEast()].join(',') + ',EPSG:4326';
+    const params = new URLSearchParams({
+      service: 'WFS', version: '2.0.0', request: 'GetFeature', typeName: 'bag:woonplaats',
+      outputFormat: 'application/json', srsName: 'EPSG:4326', bbox, count: '400'
+    });
+    try {
+      const response = await fetch(BAG_WFS + '?' + params.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } });
+      if (!response.ok) throw new Error('BAG ' + response.status);
+      const data = await response.json();
+      if (controller !== regionController) return;
+      regionLayer.clearLayers();
+      selectedRegionLayer = null;
+      if (data && Array.isArray(data.features)) regionLayer.addData(simplifyFeatures(data.features));
+    } catch (error) {
+      if (error.name !== 'AbortError' && controller === regionController) showToast('Woonplaatsen laden lukt nu niet.');
+    }
+  }
+
+  function refreshRegionStyles() {
+    if (!regionLayer) return;
+    regionLayer.eachLayer((layer) => {
+      if (layer === selectedRegionLayer) return;
+      layer.setStyle(regionStyle(layer.feature));
+    });
+    if (selectedRegionName && selectedRegionLayer) renderRegionCard(selectedRegionName);
+  }
+
+  async function loadRegionStats() {
+    if (!sessionUser || regionStatsLoading) return;
+    regionStatsLoading = true;
+    try {
+      const response = await fetch('/api/visits', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      if (!response.ok) return;
+      const data = await response.json();
+      regionStats = new Map();
+      (data.regions || []).forEach((entry) => {
+        const key = regionKey(entry.woonplaats);
+        if (key) regionStats.set(key, entry);
+      });
+      refreshRegionStyles();
+    } catch (_) {
+      /* het regio-overzicht werkt ook zonder bezoeklog */
+    } finally {
+      regionStatsLoading = false;
+    }
+  }
+
+  function syncRegionLayer() {
+    const regional = heatMode === 2 && map.getZoom() <= REGION_ZOOM_MAX;
+    if (regional) {
+      if (!map.hasLayer(regionLayer)) regionLayer.addTo(map);
+      loadRegionStats();
+      loadRegions();
+    } else {
+      if (map.hasLayer(regionLayer)) map.removeLayer(regionLayer);
+      hideRegionCard();
+    }
+    renderLegend();
+  }
+
+  function scheduleRegionLoad() {
+    window.clearTimeout(regionTimer);
+    regionTimer = window.setTimeout(syncRegionLayer, 280);
+  }
+
+  function focusRegion(name) {
+    const target = String(name || '').trim();
+    if (!target) return;
+    if (heatMode !== 2) {
+      heatMode = 2;
+      layerName.textContent = 'Kaart: ' + WARMTE_MODES[heatMode];
+      layerButton.title = 'Kaartkleuren: ' + WARMTE_MODES[heatMode];
+      refreshMapStyles();
+    }
+    mapInteracted = true;
+    const findLayer = () => {
+      let found = null;
+      regionLayer.eachLayer((layer) => {
+        if (found) return;
+        if (regionKey(layer.feature?.properties?.woonplaats) === regionKey(target)) found = layer;
+      });
+      return found;
+    };
+    const direct = findLayer();
+    if (direct) {
+      map.fitBounds(direct.getBounds());
+      selectRegionLayer(direct);
+      return;
+    }
+    map.setView(map.getCenter(), Math.min(map.getZoom(), 11));
+    scheduleRegionLoad();
+    window.setTimeout(() => {
+      const later = findLayer();
+      if (later) {
+        map.fitBounds(later.getBounds());
+        selectRegionLayer(later);
+      } else {
+        showToast('Woonplaats niet op deze kaart gevonden. Zoom zelf naar de regio.');
+      }
+    }, 2000);
+  }
+
+  // ---- Bezoeklog voor de kansscore ----
+
+  function scheduleVisitLog(house) {
+    window.clearTimeout(visitTimer);
+    visitTimer = window.setTimeout(() => logVisit(house), 1500);
+  }
+
+  async function logVisit(house) {
+    if (!sessionUser || !house) return;
+    const city = String(house.city || '').trim();
+    if (!city) return;
+    const identity = [house.postcode, house.number, house.letter, house.addition, city].join('|').toLowerCase();
+    if (loggedVisits.has(identity)) return;
+    loggedVisits.add(identity);
+    const label = labelCache.get(labelKey(house.postcode, house.number))?.label || '';
+    try {
+      await fetch('/api/visits', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          woonplaats: city,
+          gemeente: house.municipality || '',
+          postcode: house.postcode || '',
+          label: label || null
+        })
+      });
+      await loadRegionStats();
+    } catch (_) { /* het logboek is optioneel */ }
+  }
+
+  regionCloseButton.addEventListener('click', hideRegionCard);
+
   layerButton.addEventListener('click', () => {
     heatMode = (heatMode + 1) % WARMTE_MODES.length;
     layerName.textContent = 'Kaart: ' + WARMTE_MODES[heatMode];
@@ -1180,9 +1688,11 @@
     renderLegend();
     refreshMapStyles();
     if (heatMode === 2) scheduleVisibleLabels();
+    scheduleRegionLoad();
     showToast('Kaart: ' + WARMTE_MODES[heatMode]);
   });
   map.on('moveend zoomend', () => { if (heatMode === 2) scheduleVisibleLabels(); });
+  map.on('moveend zoomend', () => { renderLegend(); scheduleRegionLoad(); });
   renderLegend();
 
   function wozAmount(value) {

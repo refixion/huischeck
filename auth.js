@@ -1,7 +1,7 @@
 'use strict';
 
 (() => {
-  const state = { user: null, rules: [], members: [], companies: [] };
+  const state = { user: null, rules: [], members: [], companies: [], visits: [] };
   const $ = (id) => document.getElementById(id);
   const authScreen = $('auth-screen');
   const appMain = $('app-main');
@@ -379,6 +379,56 @@
     });
   }
 
+  function relativeVisit(value) {
+    const time = Date.parse(String(value || ''));
+    if (!Number.isFinite(time)) return '—';
+    const days = Math.floor((Date.now() - time) / 86400000);
+    if (days <= 0) return 'vandaag';
+    if (days === 1) return 'gisteren';
+    if (days < 31) return days + ' dagen geleden';
+    if (days < 365) return Math.round(days / 30) + ' maanden geleden';
+    return new Date(time).toLocaleDateString('nl-NL');
+  }
+
+  async function loadVisits() {
+    const data = await api('/api/visits');
+    state.visits = data.regions || [];
+    const tbody = $('visit-rows');
+    tbody.replaceChildren();
+    if (!state.visits.length) {
+      const row = document.createElement('tr');
+      const cell = document.createElement('td');
+      cell.colSpan = 5;
+      cell.textContent = 'Nog geen bezoeken gelogd.';
+      row.appendChild(cell);
+      tbody.appendChild(row);
+      return;
+    }
+    state.visits.slice(0, 60).forEach((entry) => {
+      const row = document.createElement('tr');
+      const name = document.createElement('td');
+      name.textContent = entry.woonplaats;
+      const municipality = document.createElement('td');
+      municipality.textContent = entry.gemeente || '—';
+      const visits = document.createElement('td');
+      visits.textContent = String(entry.visits);
+      const last = document.createElement('td');
+      last.textContent = relativeVisit(entry.lastVisit);
+      const actions = document.createElement('td');
+      const show = document.createElement('button');
+      show.type = 'button';
+      show.className = 'portal-button';
+      show.textContent = 'Toon op kaart';
+      show.addEventListener('click', () => {
+        backToMap();
+        window.dispatchEvent(new CustomEvent('huischeck:focus-region', { detail: { name: entry.woonplaats } }));
+      });
+      actions.appendChild(show);
+      row.append(name, municipality, visits, last, actions);
+      tbody.appendChild(row);
+    });
+  }
+
   async function loadCompanies() {
     const data = await api('/api/companies');
     state.companies = data.companies;
@@ -421,6 +471,7 @@
     showError($('rules-error'), '');
     loadRules().catch((error) => showError($('rules-error'), error.message));
     loadTeam().catch((error) => showError($('team-error'), error.message));
+    loadVisits().catch((error) => showError($('visits-error'), error.message));
   }
 
   function openOwner() {
@@ -454,6 +505,22 @@
       });
       await loadRules();
     } catch (error) { showError($('rules-error'), error.message); }
+  });
+
+  $('visit-refresh').addEventListener('click', () => {
+    showError($('visits-error'), '');
+    loadVisits().catch((error) => showError($('visits-error'), error.message));
+  });
+
+  $('visit-clear').addEventListener('click', async () => {
+    if (!window.confirm('Het hele bezoeklogboek van dit bedrijf wissen?')) return;
+    try {
+      await api('/api/visits', { method: 'DELETE' });
+      await loadVisits();
+      showToast('Logboek gewist.');
+    } catch (error) {
+      showError($('visits-error'), error.message);
+    }
   });
 
   $('company-form').addEventListener('submit', async (event) => {

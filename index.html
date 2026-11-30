@@ -46,8 +46,16 @@
       .role-pill { padding: 0 7px; font-size: 10px; min-height: 32px; }
       .user-badge { padding: 0 8px; font-size: 10.5px; gap: 5px; }
       .user-badge .avatar { width: 19px; height: 19px; font-size: 10px; }
+      .layer-button { top: calc(env(safe-area-inset-top, 0px) + 70px); right: 10px; }
+      .map-float-row { padding: 0 12px 8px; }
+      .map-legend { max-width: 68%; padding: 7px 9px; }
+      .legend-item { font-size: 9.5px; }
     }
     @media (pointer: coarse) { .leaflet-control-zoom { display: none !important; } }
+    @media (pointer: fine) {
+      /* Ruimte voor de zoomknoppen linksonder, zodat de legenda vrij blijft. */
+      .map-float-row { padding-left: 58px; }
+    }
     .topbar-spacer { flex: 1; }
     .topbar-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255, 255, 255, .2); border-radius: 11px; color: #fff; background: rgba(255, 255, 255, .1); cursor: pointer; }
     .topbar-button svg { width: 19px; height: 19px; }
@@ -79,9 +87,12 @@
     .suggestion-subtitle { display: block; margin-top: 2px; color: var(--muted); font-size: 12px; }
     .search-status { padding: 14px 16px; color: var(--muted); font-size: 13px; }
 
-    .center-button { position: absolute; z-index: 450; right: 14px; bottom: 14px; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border: 1px solid rgba(21, 40, 60, .08); border-radius: 14px; color: var(--brand); background: #fff; box-shadow: var(--shadow-sm); cursor: pointer; }
+    .center-button { position: relative; z-index: 450; display: grid; place-items: center; width: 46px; height: 46px; flex: 0 0 auto; padding: 0; border: 1px solid rgba(21, 40, 60, .08); border-radius: 14px; color: var(--brand); background: #fff; box-shadow: var(--shadow-sm); cursor: pointer; }
     .center-button svg { width: 20px; height: 20px; }
     .center-button:active { transform: scale(.97); }
+    .map-float-row { position: absolute; z-index: 460; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 0 14px 10px; pointer-events: none; }
+    .map-float-row > .center-button { pointer-events: auto; }
+    .map-float-row > .map-legend { pointer-events: none; }
 
     .house-panel { position: relative; z-index: 600; flex: 0 0 auto; display: flex; flex-direction: column; width: 100%; height: var(--panel); min-height: var(--panel-min); max-height: 52vh; overflow: hidden; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(13, 27, 44, .12); }
     .panel-grip { flex: 0 0 auto; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: #d9e1ea; }
@@ -126,17 +137,33 @@
     .badge-gray { color: #4b6073; background: #edf2f7; }
     .badge-amber { color: #7a5100; background: #fff3cd; }
 
-    .layer-button { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); min-height: 42px; padding: 0 14px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 22px; color: var(--navy); background: #fff; box-shadow: var(--shadow-sm); font-size: 12px; font-weight: 800; cursor: pointer; white-space: nowrap; }
+    .layer-button { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); min-height: 38px; padding: 0 12px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 20px; color: var(--navy); background: #fff; box-shadow: var(--shadow-sm); font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
     .layer-button svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--brand); }
     .layer-name { overflow: hidden; text-overflow: ellipsis; }
     .layer-button:active { transform: scale(.98); }
-    .map-legend { position: absolute; z-index: 460; left: 14px; bottom: 30px; max-width: 62%; padding: 9px 11px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 11px; background: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); pointer-events: none; }
+    .map-legend { position: relative; z-index: 460; max-width: 62%; padding: 9px 11px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 11px; background: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); pointer-events: none; }
     .legend-title { display: block; margin-bottom: 5px; color: #5b6c7e; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .5px; }
     .legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
     .legend-item { display: inline-flex; align-items: center; gap: 4px; color: #3c4f61; font-size: 10px; font-weight: 700; white-space: nowrap; }
     .legend-dot { width: 10px; height: 10px; border-radius: 3px; }
     .legend-progress { display: block; margin-top: 4px; color: var(--brand); font-size: 10px; font-weight: 800; }
     .legend-progress:empty { display: none; }
+
+    .region-card { position: absolute; z-index: 620; top: 78px; left: 14px; width: min(304px, calc(100% - 28px)); padding: 14px 16px 15px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 14px; background: #fff; box-shadow: var(--shadow-md); }
+    .region-close { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 50%; color: #33465c; background: #eef2f6; font-size: 17px; line-height: 1; cursor: pointer; }
+    .region-kicker { margin-bottom: 3px; color: var(--brand); font-size: 10px; font-weight: 850; letter-spacing: .9px; text-transform: uppercase; }
+    .region-name { padding-right: 30px; color: var(--navy); font-size: 17px; font-weight: 850; line-height: 1.2; }
+    .region-place { margin-top: 2px; color: #6b7a89; font-size: 12px; font-weight: 650; }
+    .region-score-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-top: 10px; }
+    .region-score { font-size: 22px; font-weight: 900; line-height: 1; }
+    .score-green { color: #15803d; }
+    .score-lime { color: #4d7c0f; }
+    .score-amber { color: #b45309; }
+    .score-red { color: #b91c1c; }
+    .region-band { color: #3d5064; font-size: 12px; font-weight: 750; }
+    .region-labels { margin-top: 7px; color: #55657a; font-size: 11.5px; font-weight: 650; line-height: 1.4; }
+    .region-visits { margin-top: 5px; color: #6b7a89; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
+    @media (min-width: 760px) { .region-card { top: 88px; left: 24px; } }
 
     .action-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
     .action-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 48px; padding: 0 10px; border: 0; border-radius: 12px; font-size: 12.5px; font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; transition: transform .12s ease, background .15s ease; }
@@ -206,7 +233,8 @@
       .panel-header { flex-basis: 66px; }
       .panel-content { padding: 16px 18px 13px; }
       .layer-button { right: 444px; top: 24px; }
-      .map-legend { left: 24px; bottom: 24px; }
+      .map-float-row { padding: 0 24px 20px; }
+      .map-legend { max-width: 46%; }
     }
     .traffic-dot { display: inline-block; width: 11px; height: 11px; margin-right: 6px; border-radius: 50%; vertical-align: -1px; box-shadow: 0 0 0 2px rgba(255,255,255,.8); }
     .dot-red { background: #dc3545; }
@@ -315,6 +343,13 @@
         </div>
         <div class="portal-card wide"><h2>Gemeenteregels voor je team</h2><table class="rule-table"><thead><tr><th>Gemeente</th><th>Max WOZ 2024</th><th>Groen (direct)</th><th>Geel (2 bouwdelen)</th><th></th></tr></thead><tbody id="rules-rows"></tbody></table><button class="portal-button primary" id="add-rule" type="button">+ Gemeente toevoegen</button><p class="portal-error" id="rules-error" hidden></p></div>
         <div class="portal-card wide"><h2>Teamleden</h2><div id="team-rows"></div><p class="portal-error" id="team-error" hidden></p></div>
+        <div class="portal-card wide">
+          <h2>Bezochte regio's &amp; plaatsen</h2>
+          <p class="dialog-description">Het bezoeklogboek bepaalt de kansscore per woonplaats op de regionale kaart: vaak en recent bezocht verlaagt de kans, nog niet bezocht verhoogt hem.</p>
+          <table class="rule-table"><thead><tr><th>Woonplaats</th><th>Gemeente</th><th>Bezoeken</th><th>Laatst</th><th></th></tr></thead><tbody id="visit-rows"></tbody></table>
+          <div class="preset-row"><button class="portal-button" id="visit-refresh" type="button">Verversen</button><button class="portal-button" id="visit-clear" type="button">Logboek wissen</button></div>
+          <p class="portal-error" id="visits-error" hidden></p>
+        </div>
       </div>
     </div>
   </div>
@@ -363,12 +398,24 @@
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 13 9 5 9-5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
         <span class="layer-name" id="layer-name">Kaart: Standaard</span>
       </button>
-      <div class="map-legend" id="map-legend" hidden>
-        <span class="legend-title" id="legend-title"></span>
-        <div class="legend-row" id="legend-row"></div>
-        <span class="legend-progress" id="label-progress"></span>
+      <div class="map-float-row">
+        <div class="map-legend" id="map-legend" hidden>
+          <span class="legend-title" id="legend-title"></span>
+          <div class="legend-row" id="legend-row"></div>
+          <span class="legend-progress" id="label-progress"></span>
+        </div>
+        <button class="center-button" id="center-button" type="button" aria-label="Centreer de kaart op mijn locatie"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
       </div>
-      <button class="center-button" id="center-button" type="button" aria-label="Centreer de kaart op mijn locatie"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="7.5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="2.5" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+
+      <div class="region-card" id="region-card" hidden>
+        <button class="region-close" id="region-close" type="button" aria-label="Sluiten">×</button>
+        <div class="region-kicker">Kansrijke regio</div>
+        <div class="region-name" id="region-name"></div>
+        <div class="region-place" id="region-place"></div>
+        <div class="region-score-row"><span class="region-score" id="region-score">—</span><span class="region-band" id="region-label"></span></div>
+        <div class="region-labels" id="region-labels"></div>
+        <div class="region-visits" id="region-visits"></div>
+      </div>
 
       <section class="house-panel" aria-label="Geselecteerde woning">
         <div class="panel-grip" aria-hidden="true"></div>
