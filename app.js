@@ -32,8 +32,6 @@
   let selectedRegionLayer = null;
   let selectedRegionName = '';
   let localCountsCache = null;
-  let visitTimer = null;
-  const loggedVisits = new Set();
   const LABEL_CACHE_KEY = 'huischeck-label-cache-v1';
   const labelCache = loadLabelCache();
   const rentalCache = new Map();
@@ -321,7 +319,6 @@
     loadWozValue(house);
     loadRentalHint(house);
     refreshNeighbours(house);
-    scheduleVisitLog(house);
   }
 
   function rememberHouse(house) {
@@ -1694,7 +1691,7 @@
   }
 
   // Kansscore 0-100: slechte of ontbrekende labels verhogen de kans,
-  // terwijl bezoeken en geplande blokken de kans op onbewerkt werk verlagen.
+  // terwijl opgeslagen dagblokken de kans op onbewerkt werk verlagen.
   function regionScore(name) {
     const entry = regionEntry(name);
     const labels = regionLabels(name);
@@ -1813,8 +1810,8 @@
     regionCardBand.textContent = 'Kansrijk: ' + regionBand(score);
     regionCardLabels.textContent = dominantLabelText(labels) + ' (' + labelSummary(labels) + ')';
     const visitSummary = visits
-      ? 'Bezocht: ' + visits + '× door het team · laatst ' + relativeDays(entry.lastVisit)
-      : 'Nog niet bezocht door het team';
+      ? 'Dagblokken: ' + visits + ' gewerkt · laatst ' + relativeDays(entry.lastVisit)
+      : 'Nog geen dagblok in dit gebied';
     const planningSummary = planned
       ? 'Gepland: ' + planned + ' blok' + (planned === 1 ? '' : 'ken') + (plannedDate ? ' · t/m ' + plannedDate : '')
       : 'Geen toekomstige planning';
@@ -1979,36 +1976,6 @@
         showToast('Woonplaats niet op deze kaart gevonden. Zoom zelf naar de regio.');
       }
     }, 2000);
-  }
-
-  // ---- Bezoeklog voor de kansscore ----
-
-  function scheduleVisitLog(house) {
-    window.clearTimeout(visitTimer);
-    visitTimer = window.setTimeout(() => logVisit(house), 1500);
-  }
-
-  async function logVisit(house) {
-    if (!sessionUser || !house) return;
-    const city = String(house.city || '').trim();
-    if (!city) return;
-    const identity = [house.postcode, house.number, house.letter, house.addition, city].join('|').toLowerCase();
-    if (loggedVisits.has(identity)) return;
-    loggedVisits.add(identity);
-    const label = labelCache.get(labelKey(house.postcode, house.number))?.label || '';
-    try {
-      await fetch('/api/visits', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          woonplaats: city,
-          gemeente: house.municipality || '',
-          postcode: house.postcode || '',
-          label: label || null
-        })
-      });
-      await loadRegionStats();
-    } catch (_) { /* het logboek is optioneel */ }
   }
 
   regionCloseButton.addEventListener('click', hideRegionCard);

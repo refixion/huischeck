@@ -69,18 +69,83 @@
     });
   }
 
+  function teamCodeOf(member) {
+    return String(member?.code || String(member?.username || '').replace(/^.*-/, '') || '').toUpperCase();
+  }
+
+  function teamNameOf(member) {
+    const name = [member?.first_name, member?.last_name]
+      .map((part) => String(part || '').trim()).filter(Boolean).join(' ');
+    return name || teamCodeOf(member);
+  }
+
+  function teamLabel(member) {
+    const code = teamCodeOf(member);
+    const name = teamNameOf(member);
+    return code && name && name.toUpperCase() !== code ? code + ' — ' + name : (name || code);
+  }
+
+  function userDisplayName(user) {
+    const name = [user?.first_name, user?.last_name].map((part) => String(part || '').trim()).filter(Boolean).join(' ');
+    return name || teamCodeOf(user) || 'Gebruiker';
+  }
+
+  const INSTALL_PROMPT_KEY = 'huischeck-install-prompt-v1';
+  const INSTALL_PROMPT_DAYS = 7;
+
+  function isIosDevice() {
+    const agent = window.navigator.userAgent || '';
+    if (/iP(hone|ad|od)/.test(agent)) return true;
+    return window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1;
+  }
+
+  function isStandaloneApp() {
+    return window.navigator.standalone === true
+      || (typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches);
+  }
+
+  function installPromptDismissed() {
+    try {
+      const value = Number(window.localStorage.getItem(INSTALL_PROMPT_KEY) || 0);
+      return Number.isFinite(value) && value > 0 && Date.now() - value < INSTALL_PROMPT_DAYS * 86400000;
+    } catch (_) { return false; }
+  }
+
+  // Alleen voor reps, alleen in Safari op een iPhone/iPad en alleen buiten de app.
+  function maybeShowInstallPrompt(user) {
+    if (!user || user.role !== 'rep' || !isIosDevice() || isStandaloneApp() || installPromptDismissed()) return;
+    window.setTimeout(() => {
+      const dialog = $('install-dialog');
+      if (!dialog || dialog.open || appMain.hidden) return;
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else dialog.setAttribute('open', '');
+    }, 1200);
+  }
+
+  function rememberInstallDismissal() {
+    try { window.localStorage.setItem(INSTALL_PROMPT_KEY, String(Date.now())); } catch (_) { /* negeren */ }
+  }
+
+  const installDialog = $('install-dialog');
+  installDialog.addEventListener('close', rememberInstallDismissal);
+  $('install-close').addEventListener('click', () => {
+    if (typeof installDialog.close === 'function' && installDialog.open) installDialog.close();
+    else { installDialog.removeAttribute('open'); rememberInstallDismissal(); }
+  });
+
   function showApp(user) {
     state.user = user;
     authScreen.hidden = true;
     appMain.hidden = false;
     hidePortals();
-    $('user-name').textContent = user.username;
-    $('user-badge').title = user.company?.name || '';
-    $('user-avatar').textContent = user.username.replace(/^.*-/, '').charAt(0).toUpperCase() || 'H';
+    $('user-name').textContent = user.first_name || user.username;
+    $('user-badge').title = [userDisplayName(user), user.company?.name].filter(Boolean).join(' · ');
+    $('user-avatar').textContent = (user.first_name || teamCodeOf(user) || 'H').charAt(0).toUpperCase();
     $('pill-manager').hidden = !['manager', 'owner'].includes(user.role);
-    $('pill-owner').hidden = user.role !== 'owner';
+    $('pill-owner').hidden = !user.is_owner;
     updatePills('map');
     window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user } }));
+    maybeShowInstallPrompt(user);
   }
 
   function showAuth() {
@@ -453,13 +518,10 @@
     state.members = data.members || [];
     const container = $('team-rows');
     container.replaceChildren();
-    const ordered = [...state.members].sort((a, b) => {
-      const rank = { owner: 0, manager: 1, rep: 2 };
-      return rank[a.role] - rank[b.role] || a.username.localeCompare(b.username);
-    });
+    const sortByName = (a, b) => teamNameOf(a).localeCompare(teamNameOf(b), 'nl');
     const groups = [
-      { title: 'Managers & Owners', members: ordered.filter((member) => ['owner', 'manager'].includes(member.role)) },
-      { title: 'Reps · Verkopers', members: ordered.filter((member) => member.role === 'rep') }
+      { title: 'Managers', members: state.members.filter((member) => member.role === 'manager').slice().sort(sortByName) },
+      { title: 'Reps · Verkopers', members: state.members.filter((member) => member.role !== 'manager').slice().sort(sortByName) }
     ];
     groups.forEach((group) => {
       const section = document.createElement('section'); section.className = 'team-group';
@@ -472,31 +534,43 @@
       }
       group.members.forEach((member) => {
         const row = document.createElement('div'); row.className = 'member-row';
-        const label = document.createElement('strong'); label.textContent = member.username; row.appendChild(label);
-        if (member.role === 'owner') {
-          const lock = document.createElement('span'); lock.className = 'owner-lock'; lock.textContent = 'Owner · beschermd'; row.appendChild(lock);
-        } else {
-          const select = document.createElement('select');
-          [['rep', 'Rep · Verkoper'], ['manager', 'Manager']].forEach(([value, title]) => {
-            const option = document.createElement('option'); option.value = value; option.textContent = title; option.selected = member.role === value; select.appendChild(option);
-          });
-          select.setAttribute('aria-label', 'Rol van ' + member.username);
-          select.addEventListener('change', async () => {
-            try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, role: select.value }) }); await loadTeam(); showToast('Rol bijgewerkt.'); }
-            catch (error) { showError($('team-error'), error.message); }
-          });
-          row.appendChild(select);
-        }
+        const identity = document.createElement('div'); identity.className = 'member-identity';
+        const label = document.createElement('strong'); label.textContent = teamLabel(member);
+        const username = document.createElement('span'); username.textContent = member.username;
+        identity.append(label, username); row.appendChild(identity);
+
+        const select = document.createElement('select');
+        [['rep', 'Rep · Verkoper'], ['manager', 'Manager']].forEach(([value, title]) => {
+          const option = document.createElement('option'); option.value = value; option.textContent = title; select.appendChild(option);
+        });
+        select.value = member.role === 'manager' ? 'manager' : 'rep';
+        select.setAttribute('aria-label', 'Rol van ' + teamNameOf(member));
+        select.addEventListener('change', async () => {
+          try {
+            await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, role: select.value }) });
+            if (member.id === state.user?.id) await refreshSession();
+            else await loadTeam();
+            showToast(teamLabel(member) + ' is nu ' + (select.value === 'manager' ? 'manager' : 'rep') + '.');
+          } catch (error) {
+            select.value = member.role === 'manager' ? 'manager' : 'rep';
+            showError($('team-error'), error.message);
+          }
+        });
+        row.appendChild(select);
+
         const status = document.createElement('span'); status.className = 'member-status' + (member.active ? '' : ' inactive');
         status.textContent = member.active ? 'Actief' : 'Inactief'; row.appendChild(status);
-        if (member.role === 'rep' && member.active) {
+
+        if (member.role !== 'manager' && member.active) {
           const countBlocks = Number(member.assigned_blocks_count || 0);
           const level = 1 + Math.floor(countBlocks / 10);
           const badge = document.createElement('span'); badge.className = 'level-badge';
           badge.textContent = 'L' + level + ' · ' + countBlocks + ' blokken · ' + Number(member.streak_days || 0) + 'd streak';
           row.appendChild(badge);
         }
-        if (member.role !== 'owner') {
+
+        // De owner-vlag is onzichtbaar en beschermt alleen de toegang tot /owner.
+        if (!member.is_owner) {
           const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'portal-button';
           toggle.textContent = member.active ? 'Deactiveren' : 'Activeren';
           toggle.addEventListener('click', async () => {
@@ -530,7 +604,7 @@
     tbody.replaceChildren();
     if (!state.visits.length) {
       const row = document.createElement('tr'); const cell = document.createElement('td');
-      cell.colSpan = 6; cell.textContent = 'Nog geen bezoeken of geplande gebieden.'; row.appendChild(cell); tbody.appendChild(row); return;
+      cell.colSpan = 6; cell.textContent = 'Nog geen dagblokken of geplande gebieden.'; row.appendChild(cell); tbody.appendChild(row); return;
     }
     state.visits.slice(0, 60).forEach((entry) => {
       const row = document.createElement('tr');
@@ -552,24 +626,31 @@
   let selectedPlannerLocation = null;
   const selectedPlannerMembers = new Map();
   let plannerLocationTimer = null;
+  const planningDialog = $('planning-dialog');
 
   function plannerMemberMatches(query) {
     const prefix = String(state.user?.company?.prefix || '').toLowerCase();
     let normalized = String(query || '').trim().toLowerCase();
     if (prefix && normalized.startsWith(prefix + '-')) normalized = normalized.slice(prefix.length + 1);
     if (!normalized) return [];
-    return state.members.filter((member) => member.active && member.role !== 'owner'
-      && (member.username.toLowerCase().endsWith('-' + normalized) || member.username.toLowerCase().includes(normalized)))
-      .sort((a, b) => (a.username.toLowerCase().endsWith('-' + normalized) ? -1 : 0) - (b.username.toLowerCase().endsWith('-' + normalized) ? -1 : 0)
-        || a.username.localeCompare(b.username));
+    return state.members
+      .filter((member) => member.active && (
+        teamCodeOf(member).toLowerCase().startsWith(normalized)
+        || teamNameOf(member).toLowerCase().includes(normalized)
+        || member.username.toLowerCase().includes(normalized)))
+      .sort((a, b) => {
+        const aStarts = teamCodeOf(a).toLowerCase().startsWith(normalized) ? 0 : 1;
+        const bStarts = teamCodeOf(b).toLowerCase().startsWith(normalized) ? 0 : 1;
+        return aStarts - bStarts || teamNameOf(a).localeCompare(teamNameOf(b), 'nl');
+      });
   }
 
   function renderPlannerMemberChips() {
     const chips = $('planner-member-chips'); chips.replaceChildren();
     selectedPlannerMembers.forEach((member) => {
       const chip = document.createElement('span'); chip.className = 'planner-chip';
-      const name = document.createElement('span'); name.textContent = member.username;
-      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', member.username + ' verwijderen');
+      const name = document.createElement('span'); name.textContent = teamLabel(member);
+      const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = '×'; remove.setAttribute('aria-label', teamLabel(member) + ' verwijderen');
       remove.addEventListener('click', () => { selectedPlannerMembers.delete(member.id); renderPlannerMemberChips(); });
       chip.append(name, remove); chips.appendChild(chip);
     });
@@ -581,6 +662,7 @@
     $('planner-member-suggestions').replaceChildren();
     $('planner-member-suggestions').classList.remove('open');
     renderPlannerMemberChips();
+    $('planner-member-search').focus();
   }
 
   function renderPlannerMemberSuggestions(query) {
@@ -590,10 +672,47 @@
     const matches = plannerMemberMatches(query).filter((member) => !selectedPlannerMembers.has(member.id)).slice(0, 7);
     matches.forEach((member) => {
       const option = document.createElement('button'); option.type = 'button'; option.className = 'suggestion';
-      option.textContent = member.username + ' · ' + (member.role === 'manager' ? 'Manager' : 'Rep');
+      const copy = document.createElement('span'); copy.className = 'suggestion-copy';
+      const title = document.createElement('span'); title.className = 'suggestion-title'; title.textContent = teamLabel(member);
+      const meta = document.createElement('span'); meta.className = 'suggestion-subtitle';
+      meta.textContent = member.role === 'manager' ? 'Manager' : 'Rep · Verkoper';
+      copy.append(title, meta); option.appendChild(copy);
       option.addEventListener('click', () => addPlannerMember(member)); box.appendChild(option);
     });
     box.classList.toggle('open', matches.length > 0);
+  }
+
+  function setPlannerDateToday() {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+    $('planner-date').value = now.toISOString().slice(0, 10);
+  }
+
+  function openPlanning() {
+    selectedPlannerLocation = null;
+    selectedPlannerMembers.clear();
+    renderPlannerMemberChips();
+    $('planner-location-type').value = 'woonplaats';
+    $('planner-location-search').value = '';
+    $('planner-location-picked').textContent = '';
+    $('planner-location-suggestions').replaceChildren();
+    $('planner-location-suggestions').classList.remove('open');
+    $('planner-member-search').value = '';
+    $('planner-member-suggestions').replaceChildren();
+    $('planner-member-suggestions').classList.remove('open');
+    $('planner-period').value = 'morning';
+    setPlannerDateToday();
+    showError($('planning-error'), '');
+    showError($('planning-blocks-error'), '');
+    if (typeof planningDialog.showModal === 'function') {
+      if (!planningDialog.open) planningDialog.showModal();
+    } else planningDialog.setAttribute('open', '');
+    if (!state.members.length) loadTeam().catch((error) => showError($('planning-blocks-error'), error.message));
+  }
+
+  function closePlanning() {
+    if (typeof planningDialog.close === 'function' && planningDialog.open) planningDialog.close();
+    else planningDialog.removeAttribute('open');
   }
 
   async function loadPlanner() {
@@ -601,7 +720,7 @@
     const blocks = data.blocks || [];
     const container = $('planning-blocks'); container.replaceChildren();
     if (!blocks.length) {
-      const empty = document.createElement('div'); empty.className = 'block-empty'; empty.textContent = 'Nog geen dagblokken gepland.'; container.appendChild(empty); return;
+      const empty = document.createElement('div'); empty.className = 'block-empty'; empty.textContent = 'Nog geen dagblokken. Tik op “+ Nieuw dagblok” om een gebied te plannen.'; container.appendChild(empty); return;
     }
     const periodNames = { morning: 'Ochtend', afternoon: 'Middag', full_day: 'Hele dag' };
     blocks.forEach((block) => {
@@ -617,11 +736,11 @@
       remove.addEventListener('click', async () => {
         if (!window.confirm('Dit dagblok verwijderen?')) return;
         try { await api('/api/planning?id=' + encodeURIComponent(block.id), { method: 'DELETE' }); await loadPlanner(); await loadVisits(); window.dispatchEvent(new Event('huischeck:planning-changed')); }
-        catch (error) { showError($('planning-error'), error.message); }
+        catch (error) { showError($('planning-blocks-error'), error.message); }
       });
       head.appendChild(remove); card.appendChild(head);
       const assigned = document.createElement('div'); assigned.className = 'block-assignees';
-      (block.members || []).forEach((member) => { const chip = document.createElement('span'); chip.className = 'assigned-chip'; chip.textContent = member.username; assigned.appendChild(chip); });
+      (block.members || []).forEach((member) => { const chip = document.createElement('span'); chip.className = 'assigned-chip'; chip.textContent = teamLabel(member); assigned.appendChild(chip); });
       card.appendChild(assigned); container.appendChild(card);
     });
   }
@@ -670,6 +789,14 @@
       } catch (error) { showError($('planning-error'), 'PDOK-gebied zoeken lukt niet. ' + error.message); }
     }, 250);
   });
+  $('planner-location-search').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter') return;
+    const box = $('planner-location-suggestions');
+    if (!box.classList.contains('open')) return;
+    event.preventDefault();
+    const first = box.querySelector('.suggestion');
+    if (first) first.click();
+  });
   $('planner-member-search').addEventListener('input', () => renderPlannerMemberSuggestions($('planner-member-search').value));
   $('planner-member-search').addEventListener('keydown', (event) => {
     if (event.key !== 'Enter') return;
@@ -677,14 +804,36 @@
     const member = plannerMemberMatches($('planner-member-search').value).find((entry) => !selectedPlannerMembers.has(entry.id));
     if (member) addPlannerMember(member);
   });
+  $('planner-member-search').addEventListener('focus', () => {
+    if ($('planner-member-search').value.trim()) renderPlannerMemberSuggestions($('planner-member-search').value);
+  });
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.planner-location')) $('planner-location-suggestions').classList.remove('open');
     if (!event.target.closest('.planner-assignees')) $('planner-member-suggestions').classList.remove('open');
   });
+
+  $('planning-add').addEventListener('click', openPlanning);
+  $('close-planning').addEventListener('click', closePlanning);
+  planningDialog.addEventListener('cancel', () => showError($('planning-error'), ''));
+  planningDialog.addEventListener('click', (event) => {
+    if (event.target === planningDialog) closePlanning();
+  });
+
   $('planning-form').addEventListener('submit', async (event) => {
-    event.preventDefault(); showError($('planning-error'), '');
-    if (!selectedPlannerLocation) { showError($('planning-error'), 'Selecteer eerst een gebied uit de PDOK-suggesties.'); return; }
-    if (!selectedPlannerMembers.size) { showError($('planning-error'), 'Voeg minimaal één actief teamlid toe.'); return; }
+    event.preventDefault();
+    showError($('planning-error'), '');
+    if (!selectedPlannerLocation) {
+      showError($('planning-error'), 'Selecteer eerst een gebied uit de PDOK-suggesties.');
+      $('planner-location-search').focus();
+      return;
+    }
+    if (!selectedPlannerMembers.size) {
+      showError($('planning-error'), 'Voeg minimaal één actief teamlid toe.');
+      $('planner-member-search').focus();
+      return;
+    }
+    const submitButton = event.target.querySelector('.sheet-save');
+    if (submitButton) submitButton.disabled = true;
     try {
       await api('/api/planning', { method: 'POST', body: JSON.stringify({
         location_name: selectedPlannerLocation.name, location_type: selectedPlannerLocation.type,
@@ -692,32 +841,64 @@
         block_date: $('planner-date').value, period: $('planner-period').value,
         member_ids: Array.from(selectedPlannerMembers.keys())
       }) });
+      closePlanning();
       selectedPlannerMembers.clear(); renderPlannerMemberChips();
       $('planner-location-search').value = ''; $('planner-location-picked').textContent = ''; selectedPlannerLocation = null;
       await Promise.all([loadPlanner(), loadVisits()]);
       window.dispatchEvent(new Event('huischeck:planning-changed'));
-      showToast('Dagblok ingepland.');
-    } catch (error) { showError($('planning-error'), error.message); }
+      showToast('Dagblok opgeslagen.');
+    } catch (error) {
+      showError($('planning-error'), error.message);
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
   });
-  const today = new Date(); today.setMinutes(today.getMinutes() - today.getTimezoneOffset()); $('planner-date').value = today.toISOString().slice(0, 10);
+  setPlannerDateToday();
+
+  let teamCodeTouched = false;
+
+  function suggestTeamCode(firstName, lastName) {
+    const clean = (value) => String(value || '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]/g, '');
+    const first = clean(firstName);
+    const last = clean(lastName);
+    return ((first.slice(0, 3) + last.slice(0, 2)) || first.slice(0, 6) || last.slice(0, 6)).toUpperCase();
+  }
 
   function refreshTeamPreview() {
     const prefix = String(state.user?.company?.prefix || '').toLowerCase();
     let code = $('team-code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '');
     if (prefix && code.startsWith(prefix + '-')) code = code.slice(prefix.length + 1);
-    $('team-preview').textContent = prefix && code.length >= 2 ? prefix + '-' + code : prefix ? prefix + '-…' : '—';
+    const name = [$('team-first-name').value.trim(), $('team-last-name').value.trim()].filter(Boolean).join(' ');
+    $('team-preview').textContent = prefix && code.length >= 2 ? prefix + '-' + code : prefix ? prefix + '…' : '—';
+    $('team-preview-name').textContent = code || name
+      ? [code.toUpperCase(), name].filter(Boolean).join(' — ')
+      : '—';
   }
+
+  function syncTeamCodeFromNames() {
+    if (!teamCodeTouched) {
+      const suggested = suggestTeamCode($('team-first-name').value, $('team-last-name').value);
+      if (suggested) $('team-code').value = suggested;
+    }
+    refreshTeamPreview();
+  }
+
   function closeTeamDialog() {
     const dialog = $('team-dialog');
     if (typeof dialog.close === 'function' && dialog.open) dialog.close(); else dialog.removeAttribute('open');
   }
   $('team-add').addEventListener('click', () => {
     $('team-form').reset(); showError($('team-form-error'), '');
+    teamCodeTouched = false;
     document.querySelectorAll('.role-choice-pill').forEach((button) => button.classList.toggle('active', button.dataset.role === 'rep'));
     $('team-form').dataset.role = 'rep'; refreshTeamPreview();
     if (typeof $('team-dialog').showModal === 'function') $('team-dialog').showModal(); else $('team-dialog').setAttribute('open', '');
   });
-  $('team-code').addEventListener('input', refreshTeamPreview);
+  $('team-first-name').addEventListener('input', syncTeamCodeFromNames);
+  $('team-last-name').addEventListener('input', syncTeamCodeFromNames);
+  $('team-code').addEventListener('input', () => { teamCodeTouched = true; refreshTeamPreview(); });
   document.querySelectorAll('.role-choice-pill').forEach((button) => button.addEventListener('click', () => {
     $('team-form').dataset.role = button.dataset.role;
     document.querySelectorAll('.role-choice-pill').forEach((entry) => entry.classList.toggle('active', entry === button));
@@ -727,9 +908,14 @@
   $('team-form').addEventListener('submit', async (event) => {
     event.preventDefault(); showError($('team-form-error'), '');
     try {
-      const data = await api('/api/team', { method: 'POST', body: JSON.stringify({ code: $('team-code').value, role: $('team-form').dataset.role || 'rep' }) });
+      const data = await api('/api/team', { method: 'POST', body: JSON.stringify({
+        first_name: $('team-first-name').value.trim(),
+        last_name: $('team-last-name').value.trim(),
+        code: $('team-code').value,
+        role: $('team-form').dataset.role || 'rep'
+      }) });
       closeTeamDialog(); await loadTeam();
-      showToast(data.member.username + ' aangemaakt · startwachtwoord: huischeck');
+      showToast(teamLabel(data.member) + ' aangemaakt · startwachtwoord: huischeck');
     } catch (error) { showError($('team-form-error'), error.message); }
   });
 
@@ -776,12 +962,12 @@
     loadRules().catch((error) => showError($('rules-error'), error.message));
     loadTeam()
       .catch((error) => showError($('team-error'), error.message))
-      .then(() => loadPlanner().catch((error) => showError($('planning-error'), error.message)));
+      .then(() => loadPlanner().catch((error) => showError($('planning-blocks-error'), error.message)));
     loadVisits().catch((error) => showError($('visits-error'), error.message));
   }
 
   function openOwner() {
-    if (state.user?.role !== 'owner') return;
+    if (!state.user?.is_owner) return;
     hidePortals();
     ownerPage.hidden = false;
     appMain.hidden = true;
@@ -809,11 +995,11 @@
   });
 
   $('visit-clear').addEventListener('click', async () => {
-    if (!window.confirm('Het hele bezoeklogboek van dit bedrijf wissen?')) return;
+    if (!window.confirm('De oude, automatisch gelogde bezoeken wissen? Opgeslagen dagblokken blijven staan.')) return;
     try {
       await api('/api/visits', { method: 'DELETE' });
       await loadVisits();
-      showToast('Logboek gewist.');
+      showToast('Oude bezoeklog gewist.');
     } catch (error) {
       showError($('visits-error'), error.message);
     }
