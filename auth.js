@@ -4,6 +4,7 @@
   const state = { user: null, rules: [], members: [], companies: [], visits: [] };
   const $ = (id) => document.getElementById(id);
   const authScreen = $('auth-screen');
+  const landingPage = $('landing-page');
   const appMain = $('app-main');
   const managerPage = $('manager-page');
   const ownerPage = $('owner-page');
@@ -66,6 +67,28 @@
   function userDisplayName(user) {
     const name = [user?.first_name, user?.last_name].map((part) => String(part || '').trim()).filter(Boolean).join(' ');
     return name || teamCodeOf(user) || 'Gebruiker';
+  }
+
+  function formatEuro(value) {
+    return new Intl.NumberFormat('nl-NL', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+      .format(Number(value) || 0);
+  }
+
+  function plural(count, single, many) {
+    const value = Number(count) || 0;
+    return value + ' ' + (value === 1 ? single : many);
+  }
+
+  const PLAN_OPTIONS = [
+    { name: 'Gratis - Partner', seats: 999, price: 0 },
+    { name: 'Proefperiode', seats: 30, price: 0 },
+    { name: 'Starter 10', seats: 10, price: 49 },
+    { name: 'Groei 30', seats: 30, price: 119 },
+    { name: 'Scale 75', seats: 75, price: 249 }
+  ];
+
+  function planDefaults(name) {
+    return PLAN_OPTIONS.find((plan) => plan.name === name) || PLAN_OPTIONS[0];
   }
 
   const INSTALL_PROMPT_KEY = 'huischeck-install-prompt-v1';
@@ -152,6 +175,7 @@
 
   function showApp(user) {
     state.user = user;
+    if (landingPage) landingPage.hidden = true;
     authScreen.hidden = true;
     appMain.hidden = false;
     hidePortals();
@@ -161,10 +185,20 @@
     maybeShowInstallPrompt(user);
   }
 
+  function showLanding() {
+    state.user = null;
+    appMain.hidden = true;
+    hidePortals();
+    if (landingPage) landingPage.hidden = false;
+    authScreen.hidden = true;
+    window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: null } }));
+  }
+
   function showAuth() {
     state.user = null;
     appMain.hidden = true;
     hidePortals();
+    if (landingPage) landingPage.hidden = true;
     authScreen.hidden = false;
     window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: null } }));
   }
@@ -173,7 +207,7 @@
     try {
       const data = await api('/api/auth/session');
       if (data.user) showApp(data.user);
-      else showAuth();
+      else showLanding();
       return data.user;
     } catch (error) {
       showAuth();
@@ -219,6 +253,73 @@
   });
 
 
+  // Landingspagina, inloggen en de proefperiode van 14 dagen.
+  $('landing-login').addEventListener('click', showAuth);
+  $('landing-login-hero').addEventListener('click', showAuth);
+  $('auth-back').addEventListener('click', showLanding);
+
+  const trialDialog = $('trial-dialog');
+
+  function trialCodeSuggestion() {
+    const parts = $('trial-manager').value.trim().split(/\s+/).filter(Boolean);
+    return suggestTeamCode(parts[0] || '', parts.slice(1).join(' ')).toLowerCase();
+  }
+
+  function refreshTrialPreview() {
+    const prefix = $('trial-prefix').value.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const code = $('trial-code').value.trim().toLowerCase().replace(/[^a-z0-9-]/g, '') || trialCodeSuggestion();
+    $('trial-preview').textContent = prefix ? prefix + '-' + (code || '…') : 'sol-…';
+  }
+
+  function openTrial() {
+    $('trial-form').reset();
+    $('trial-error').hidden = true;
+    $('trial-success').hidden = true;
+    refreshTrialPreview();
+    if (typeof trialDialog.showModal === 'function') {
+      if (!trialDialog.open) trialDialog.showModal();
+    } else trialDialog.setAttribute('open', '');
+  }
+
+  function closeTrial() {
+    if (typeof trialDialog.close === 'function' && trialDialog.open) trialDialog.close();
+    else trialDialog.removeAttribute('open');
+  }
+
+  $('landing-trial').addEventListener('click', openTrial);
+  document.querySelectorAll('[data-plan]').forEach((button) => button.addEventListener('click', openTrial));
+  $('close-trial').addEventListener('click', closeTrial);
+  trialDialog.addEventListener('click', (event) => { if (event.target === trialDialog) closeTrial(); });
+  $('trial-prefix').addEventListener('input', refreshTrialPreview);
+  $('trial-code').addEventListener('input', refreshTrialPreview);
+  $('trial-manager').addEventListener('input', refreshTrialPreview);
+
+  $('trial-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    $('trial-error').hidden = true;
+    $('trial-success').hidden = true;
+    const submit = event.target.querySelector('.sheet-save');
+    if (submit) submit.disabled = true;
+    try {
+      const data = await api('/api/auth/trial', { method: 'POST', body: JSON.stringify({
+        company_name: $('trial-company').value.trim(),
+        prefix: $('trial-prefix').value.trim().toLowerCase(),
+        manager_name: $('trial-manager').value.trim(),
+        code: $('trial-code').value,
+        email: $('trial-email').value.trim()
+      }) });
+      const success = $('trial-success');
+      success.hidden = false;
+      success.textContent = 'Proefperiode gestart. Log in als ' + data.username + ' met startwachtwoord huischeck.';
+      $('username').value = data.username;
+      showToast('Proefperiode gestart.');
+    } catch (error) {
+      showError($('trial-error'), error.message);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
   $('user-badge').addEventListener('click', () => { $('user-menu').hidden = !$('user-menu').hidden; });
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.user-menu-wrap')) $('user-menu').hidden = true;
@@ -226,7 +327,7 @@
 
   $('nav-logout').addEventListener('click', async () => {
     try { await api('/api/auth/logout', { method: 'POST' }); } catch (_) { /* negeren */ }
-    showAuth();
+    showLanding();
   });
 
   const passwordDialog = $('password-dialog');
@@ -317,28 +418,48 @@
         conditions: Array.isArray(entry.conditions) ? entry.conditions.map((condition) => ({ ...condition })) : []
       })) : []
     };
-    const card = document.createElement('article');
+    const card = document.createElement('details');
     card.className = 'municipality-rule-card';
     card.dataset.ruleId = String(draft.id || '');
+
+    const summary = document.createElement('summary');
+    const summaryTitle = document.createElement('span');
+    summaryTitle.className = 'rule-summary-title';
+    summaryTitle.textContent = draft.gemeentenaam;
+    const summaryMeta = document.createElement('span');
+    summaryMeta.className = 'rule-summary-meta';
+    summaryMeta.textContent = 'WOZ ≤ ' + formatEuro(draft.max_woz_2024) + ' · '
+      + (draft.max_woz_action === 'yellow' ? 'geel' : 'rood') + ' bij overschrijding';
+    const summaryLabels = document.createElement('span');
+    summaryLabels.className = 'rule-summary-labels';
+    [['green', 'Groen', draft.green_labels], ['yellow', 'Geel', draft.yellow_labels], ['red', 'Rood', draft.red_labels]].forEach(([key, text, labels]) => {
+      const pill = document.createElement('span');
+      pill.className = key;
+      pill.textContent = text + ' ' + (Array.isArray(labels) && labels.length ? labels.join(' ') : '—');
+      summaryLabels.appendChild(pill);
+    });
+    summary.append(summaryTitle, summaryMeta, summaryLabels);
+    card.appendChild(summary);
+
+    const body = document.createElement('div');
+    body.className = 'rule-body';
     const head = document.createElement('div');
     head.className = 'municipality-rule-head';
-    const title = document.createElement('div');
-    title.className = 'municipality-rule-title';
-    title.textContent = draft.gemeentenaam;
     const headActions = document.createElement('div');
     headActions.className = 'custom-rule-actions';
     const removeMunicipality = document.createElement('button');
     removeMunicipality.type = 'button';
     removeMunicipality.className = 'mini-button';
     removeMunicipality.textContent = 'Gemeente verwijderen';
-    removeMunicipality.addEventListener('click', async () => {
+    removeMunicipality.addEventListener('click', async (event) => {
+      event.preventDefault();
       if (!window.confirm('Alle regels voor ' + draft.gemeentenaam + ' verwijderen?')) return;
       try { await api('/api/rules?id=' + encodeURIComponent(draft.id), { method: 'DELETE' }); await loadRules(); }
       catch (error) { showError($('rules-error'), error.message); }
     });
     headActions.appendChild(removeMunicipality);
-    head.append(title, headActions);
-    card.appendChild(head);
+    head.appendChild(headActions);
+    body.appendChild(head);
 
     const controls = document.createElement('div');
     controls.className = 'municipality-controls';
@@ -354,7 +475,7 @@
     const actionSelect = selectControl([['red', 'Rood · afgewezen'], ['yellow', 'Geel · extra controle']], draft.max_woz_action);
     actionWrap.append(actionLabel, actionSelect);
     controls.append(maxWrap, actionWrap);
-    card.appendChild(controls);
+    body.appendChild(controls);
 
     const tiers = document.createElement('div');
     tiers.className = 'tier-grid';
@@ -380,13 +501,13 @@
       });
     };
     refreshTiers();
-    card.appendChild(tiers);
+    body.appendChild(tiers);
 
     const customTitle = document.createElement('div');
     customTitle.className = 'custom-rule-head';
     const customHeading = document.createElement('strong'); customHeading.textContent = 'Maatwerkregels';
     customTitle.appendChild(customHeading);
-    card.appendChild(customTitle);
+    body.appendChild(customTitle);
     const customList = document.createElement('div'); customList.className = 'custom-rules';
     const renderCustomRules = () => {
       customList.replaceChildren();
@@ -435,14 +556,14 @@
       });
     };
     renderCustomRules();
-    card.appendChild(customList);
+    body.appendChild(customList);
     const addCustom = document.createElement('button'); addCustom.type = 'button'; addCustom.className = 'mini-button';
     addCustom.textContent = '+ Nieuwe regel';
     addCustom.addEventListener('click', () => {
       draft.custom_rules.push({ id: newRuleId(), name: '', enabled: true, fallback_status: 'yellow', conditions: [{ variable: 'woz', operator: 'lt', value: '' }] });
       renderCustomRules();
     });
-    card.appendChild(addCustom);
+    body.appendChild(addCustom);
     const saveRow = document.createElement('div'); saveRow.className = 'rule-save-row';
     const save = document.createElement('button'); save.type = 'button'; save.className = 'portal-button primary'; save.textContent = 'Regels opslaan';
     save.addEventListener('click', async () => {
@@ -460,7 +581,8 @@
       try { await api('/api/rules', { method: 'POST', body: JSON.stringify(payload) }); await loadRules(); showToast('Gemeenteregels opgeslagen.'); }
       catch (error) { showError($('rules-error'), error.message); }
     });
-    saveRow.appendChild(save); card.appendChild(saveRow);
+    saveRow.appendChild(save); body.appendChild(saveRow);
+    card.appendChild(body);
     maxInput.addEventListener('input', () => { draft.max_woz_2024 = Number(maxInput.value); });
     actionSelect.addEventListener('change', () => { draft.max_woz_action = actionSelect.value; });
     return card;
@@ -476,6 +598,16 @@
       container.appendChild(empty);
     }
     state.rules.forEach((rule) => container.appendChild(renderRuleCard(rule)));
+    const copySelect = $('copy-rules-from');
+    const previous = copySelect.value;
+    copySelect.replaceChildren();
+    const none = document.createElement('option'); none.value = ''; none.textContent = 'Niet kopiëren — lege regelkaart';
+    copySelect.appendChild(none);
+    state.rules.forEach((rule) => {
+      const option = document.createElement('option'); option.value = String(rule.id); option.textContent = rule.gemeentenaam;
+      copySelect.appendChild(option);
+    });
+    copySelect.value = previous;
   }
 
   $('municipality-search').addEventListener('input', () => {
@@ -517,14 +649,40 @@
       return;
     }
     try {
-      await api('/api/rules', { method: 'POST', body: JSON.stringify(createEmptyMunicipality(name)) });
+      const payload = createEmptyMunicipality(name);
+      const source = state.rules.find((rule) => String(rule.id) === $('copy-rules-from').value);
+      if (source) {
+        payload.max_woz_2024 = Number(source.max_woz_2024) || payload.max_woz_2024;
+        payload.max_woz_action = source.max_woz_action === 'yellow' ? 'yellow' : 'red';
+        payload.green_labels = [...(source.green_labels || [])];
+        payload.yellow_labels = [...(source.yellow_labels || [])];
+        payload.red_labels = [...(source.red_labels || [])];
+        payload.custom_rules = (source.custom_rules || []).map((entry) => ({ ...entry, id: newRuleId() }));
+      }
+      await api('/api/rules', { method: 'POST', body: JSON.stringify(payload) });
       $('municipality-search').value = ''; selectedMunicipality = ''; showError($('rules-error'), ''); await loadRules();
+      showToast(source ? 'Regels van ' + source.gemeentenaam + ' gekopieerd.' : 'Gemeente toegevoegd.');
     } catch (error) { showError($('rules-error'), error.message); }
   });
+
+  function renderSeats(seats) {
+    const pill = $('seat-counter');
+    const note = $('seat-note');
+    if (!pill) return;
+    if (!seats) { pill.textContent = '—'; return; }
+    const used = Number(seats.used) || 0;
+    const max = Number(seats.max) || 0;
+    pill.textContent = used + ' / ' + max + ' actieve plekken in gebruik';
+    pill.classList.toggle('full', max > 0 && used >= max);
+    if (note) note.textContent = seats.plan === 'Gratis - Partner'
+      ? 'Gratis partnerpakket: onbeperkt actieve plekken.'
+      : 'Zet vertrekkende verkopers op Inactief om direct plek vrij te maken voor nieuwe teamleden.';
+  }
 
   async function loadTeam() {
     const data = await api('/api/team');
     state.members = data.members || [];
+    renderSeats(data.seats);
     const container = $('team-rows');
     container.replaceChildren();
     const sortByName = (a, b) => teamNameOf(a).localeCompare(teamNameOf(b), 'nl');
@@ -570,16 +728,18 @@
         const status = document.createElement('span'); status.className = 'member-status' + (member.active ? '' : ' inactive');
         status.textContent = member.active ? 'Actief' : 'Inactief'; row.appendChild(status);
 
-        if (member.role !== 'manager' && member.active) {
-          const countBlocks = Number(member.assigned_blocks_count || 0);
-          const level = 1 + Math.floor(countBlocks / 10);
-          const badge = document.createElement('span'); badge.className = 'level-badge';
-          badge.textContent = 'L' + level + ' · ' + countBlocks + ' blokken · ' + Number(member.streak_days || 0) + 'd streak';
-          row.appendChild(badge);
-        }
-
         // De owner-vlag is onzichtbaar en beschermt alleen de toegang tot /owner.
         if (!member.is_owner) {
+          const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'portal-button';
+          reset.textContent = 'Wachtwoord';
+          reset.title = 'Startwachtwoord terugzetten op huischeck';
+          reset.addEventListener('click', async () => {
+            if (!window.confirm('Wachtwoord van ' + teamLabel(member) + ' terugzetten naar huischeck?')) return;
+            try { await api('/api/team', { method: 'PATCH', body: JSON.stringify({ id: member.id, reset_password: true }) }); showToast('Startwachtwoord hersteld.'); }
+            catch (error) { showError($('team-error'), error.message); }
+          });
+          row.appendChild(reset);
+
           const toggle = document.createElement('button'); toggle.type = 'button'; toggle.className = 'portal-button';
           toggle.textContent = member.active ? 'Deactiveren' : 'Activeren';
           toggle.addEventListener('click', async () => {
@@ -587,6 +747,17 @@
             catch (error) { showError($('team-error'), error.message); }
           });
           row.appendChild(toggle);
+
+          if (!member.active) {
+            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'portal-button';
+            remove.textContent = 'Verwijderen';
+            remove.addEventListener('click', async () => {
+              if (!window.confirm(teamLabel(member) + ' definitief verwijderen?')) return;
+              try { await api('/api/team?id=' + encodeURIComponent(member.id), { method: 'DELETE' }); await loadTeam(); showToast('Teamlid verwijderd.'); }
+              catch (error) { showError($('team-error'), error.message); }
+            });
+            row.appendChild(remove);
+          }
         }
         section.appendChild(row);
       });
@@ -930,11 +1101,20 @@
 
   async function loadCompanies() {
     const data = await api('/api/companies');
-    state.companies = data.companies;
-    const total = data.companies.reduce((sum, company) => sum + company.active_users, 0);
-    $('owner-summary').textContent = `${data.companies.length} bedrijven · ${total} actieve gebruikers`;
+    state.companies = data.companies || [];
+    const total = state.companies.reduce((sum, company) => sum + Number(company.active_users || 0), 0);
+    const paying = state.companies.filter((company) => company.active
+      && company.plan_name !== 'Gratis - Partner' && company.plan_name !== 'Proefperiode').length;
+    $('owner-summary').textContent = plural(state.companies.length, 'bedrijf', 'bedrijven') + ' · '
+      + plural(total, 'actieve gebruiker', 'actieve gebruikers');
+    $('owner-mrr').textContent = formatEuro(data.mrr);
+    $('owner-mrr-note').textContent = plural(paying, 'betalende tenant', 'betalende tenants') + ' · '
+      + plural(total, 'actieve gebruiker', 'actieve gebruikers') + ' over alle tenants.';
     const container = $('company-rows');
     container.replaceChildren();
+    if (!state.companies.length) {
+      const empty = document.createElement('div'); empty.className = 'block-empty'; empty.textContent = 'Nog geen bedrijven.'; container.appendChild(empty);
+    }
     state.companies.forEach((company) => {
       const row = document.createElement('div');
       row.className = 'company-row';
@@ -943,10 +1123,47 @@
       const title = document.createElement('strong');
       title.textContent = company.name;
       const detail = document.createElement('span');
-      const isFree = company.plan === 'free';
-      detail.textContent = `${company.prefix} · ${isFree ? 'Gratis - Partner' : '€ 3,99 / gebruiker / maand'} · ${company.active_users} actieve reps`;
+      detail.textContent = company.prefix + ' · ' + plural(company.active_users, 'actieve gebruiker', 'actieve gebruikers')
+        + (company.trial_ends_at ? ' · proef t/m ' + new Date(company.trial_ends_at).toLocaleDateString('nl-NL') : '');
       info.append(title, detail);
       row.appendChild(info);
+
+      const plan = document.createElement('div');
+      plan.className = 'company-plan';
+      const planSelect = document.createElement('select');
+      PLAN_OPTIONS.forEach((option) => {
+        const item = document.createElement('option'); item.value = option.name; item.textContent = option.name; planSelect.appendChild(item);
+      });
+      planSelect.value = company.plan_name || 'Gratis - Partner';
+      planSelect.setAttribute('aria-label', 'Pakket van ' + company.name);
+      const seatsInput = document.createElement('input');
+      seatsInput.type = 'number'; seatsInput.min = '1'; seatsInput.max = '999'; seatsInput.step = '1';
+      seatsInput.value = String(company.max_seats ?? 999);
+      seatsInput.setAttribute('aria-label', 'Maximaal actieve plekken van ' + company.name);
+      const priceInput = document.createElement('input');
+      priceInput.type = 'number'; priceInput.min = '0'; priceInput.step = '1';
+      priceInput.value = String(Number(company.monthly_price) || 0);
+      priceInput.setAttribute('aria-label', 'Prijs per maand van ' + company.name);
+      planSelect.addEventListener('change', () => {
+        const defaults = planDefaults(planSelect.value);
+        seatsInput.value = String(defaults.seats);
+        priceInput.value = String(defaults.price);
+      });
+      const save = document.createElement('button');
+      save.type = 'button'; save.className = 'portal-button company-save'; save.textContent = 'Opslaan';
+      save.addEventListener('click', async () => {
+        try {
+          await api('/api/companies', { method: 'PATCH', body: JSON.stringify({
+            id: company.id, plan_name: planSelect.value,
+            max_seats: Number(seatsInput.value), monthly_price: Number(priceInput.value)
+          }) });
+          await loadCompanies();
+          showToast('Pakket van ' + company.name + ' bijgewerkt.');
+        } catch (error) { showError($('owner-error'), error.message); }
+      });
+      plan.append(planSelect, seatsInput, priceInput, save);
+      row.appendChild(plan);
+
       const toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'portal-button';
@@ -1016,6 +1233,12 @@
     }
   });
 
+  $('new-plan').addEventListener('change', () => {
+    const defaults = planDefaults($('new-plan').value);
+    $('new-seats').value = String(defaults.seats);
+    $('new-price').value = String(defaults.price);
+  });
+
   $('company-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     try {
@@ -1024,13 +1247,18 @@
         body: JSON.stringify({
           prefix: $('new-prefix').value.trim().toLowerCase(),
           name: $('new-name').value.trim(),
-          plan: $('new-plan').value,
-          price_per_user: Number($('new-price').value)
+          plan_name: $('new-plan').value,
+          max_seats: Number($('new-seats').value),
+          monthly_price: Number($('new-price').value)
         })
       });
       $('company-form').reset();
-      $('new-price').value = '3.99';
+      const defaults = planDefaults('Starter 10');
+      $('new-plan').value = 'Starter 10';
+      $('new-seats').value = String(defaults.seats);
+      $('new-price').value = String(defaults.price);
       await loadCompanies();
+      showToast('Bedrijf aangemaakt.');
     } catch (error) { showError($('owner-error'), error.message); }
   });
 
