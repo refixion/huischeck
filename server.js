@@ -253,6 +253,20 @@ async function authHandler(request, response, url) {
     return;
   }
 
+  // De owner houdt altijd toegang tot /owner en mag daar zijn eigen rol wisselen,
+  // zodat testen tussen rep en manager nooit tot een lock-out leidt.
+  if (action === '/api/auth/role' && request.method === 'POST') {
+    const user = await currentUser(request);
+    if (!user) { sendJson(response, 401, { error: 'Log eerst in.' }); return; }
+    if (!user.is_owner) { sendJson(response, 403, { error: 'Alleen de owner kan zijn eigen rol wisselen.' }); return; }
+    const body = await readBody(request);
+    const role = String(body.role || '');
+    if (!['rep', 'manager'].includes(role)) { sendJson(response, 400, { error: 'Kies Rep of Manager.' }); return; }
+    await db('users', { id: 'eq.' + user.id, method: 'patch', body: JSON.stringify({ role }) });
+    sendJson(response, 200, { user: publicUser({ ...user, role }) });
+    return;
+  }
+
   if (action === '/api/auth/logout' && request.method === 'POST') {
     const token = parseCookies(request)[SESSION_COOKIE];
     if (token) {

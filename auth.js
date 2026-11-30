@@ -133,16 +133,51 @@
     else { installDialog.removeAttribute('open'); rememberInstallDismissal(); }
   });
 
-  function showApp(user) {
-    state.user = user;
-    authScreen.hidden = true;
-    appMain.hidden = false;
-    hidePortals();
+  // Rollen en toegang: de managerpil en de ownerpil hangen aan rol en owner-vlag.
+  function renderAccess(user) {
     $('user-name').textContent = user.first_name || user.username;
     $('user-badge').title = [userDisplayName(user), user.company?.name].filter(Boolean).join(' · ');
     $('user-avatar').textContent = (user.first_name || teamCodeOf(user) || 'H').charAt(0).toUpperCase();
     $('pill-manager').hidden = !['manager', 'owner'].includes(user.role);
     $('pill-owner').hidden = !user.is_owner;
+  }
+
+  function renderOwnerRole() {
+    const role = state.user?.role === 'manager' ? 'manager' : 'rep';
+    document.querySelectorAll('[data-owner-role]').forEach((button) => {
+      button.classList.toggle('active', button.dataset.ownerRole === role);
+    });
+  }
+
+  document.querySelectorAll('[data-owner-role]').forEach((button) => button.addEventListener('click', async () => {
+    const role = button.dataset.ownerRole;
+    if (!state.user || state.user.role === role) return;
+    showError($('owner-role-error'), '');
+    button.disabled = true;
+    try {
+      const data = await api('/api/auth/role', { method: 'POST', body: JSON.stringify({ role }) });
+      if (data.user) {
+        state.user = data.user;
+        renderAccess(data.user);
+        renderOwnerRole();
+        updatePills('owner');
+        window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user: data.user } }));
+      }
+      showToast('Je rol is nu ' + (role === 'manager' ? 'manager' : 'rep') + '. Owner-toegang blijft staan.');
+    } catch (error) {
+      renderOwnerRole();
+      showError($('owner-role-error'), error.message);
+    } finally {
+      button.disabled = false;
+    }
+  }));
+
+  function showApp(user) {
+    state.user = user;
+    authScreen.hidden = true;
+    appMain.hidden = false;
+    hidePortals();
+    renderAccess(user);
     updatePills('map');
     window.dispatchEvent(new CustomEvent('huischeck:session', { detail: { user } }));
     maybeShowInstallPrompt(user);
@@ -973,6 +1008,8 @@
     appMain.hidden = true;
     updatePills('owner');
     showError($('owner-error'), '');
+    showError($('owner-role-error'), '');
+    renderOwnerRole();
     loadCompanies().catch((error) => showError($('owner-error'), error.message));
   }
 
