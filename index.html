@@ -46,7 +46,8 @@
       .role-pill { padding: 0 7px; font-size: 10px; min-height: 32px; }
       .user-badge { padding: 0 8px; font-size: 10.5px; gap: 5px; }
       .user-badge .avatar { width: 19px; height: 19px; font-size: 10px; }
-      .layer-button { top: calc(env(safe-area-inset-top, 0px) + 70px); right: 10px; }
+      .map-modes { top: calc(env(safe-area-inset-top, 0px) + 70px); right: 10px; }
+      .map-mode { padding: 0 9px; font-size: 10.5px; }
       .map-float-row { padding: 0 12px 8px; }
       .map-legend { max-width: 68%; padding: 7px 9px; }
       .legend-item { font-size: 9.5px; }
@@ -137,10 +138,10 @@
     .badge-gray { color: #4b6073; background: #edf2f7; }
     .badge-amber { color: #7a5100; background: #fff3cd; }
 
-    .layer-button { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); min-height: 38px; padding: 0 12px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 20px; color: var(--navy); background: #fff; box-shadow: var(--shadow-sm); font-size: 11.5px; font-weight: 800; cursor: pointer; white-space: nowrap; }
-    .layer-button svg { flex: 0 0 auto; width: 18px; height: 18px; color: var(--brand); }
-    .layer-name { overflow: hidden; text-overflow: ellipsis; }
-    .layer-button:active { transform: scale(.98); }
+    .map-modes { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; gap: 3px; max-width: calc(100% - 28px); padding: 3px; border: 1px solid rgba(21, 40, 60, .09); border-radius: 20px; background: rgba(255, 255, 255, .97); box-shadow: var(--shadow-sm); }
+    .map-mode { min-height: 32px; padding: 0 11px; border: 0; border-radius: 16px; color: #48596b; background: transparent; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+    .map-mode.active { color: #fff; background: var(--brand); }
+    .map-mode:active { transform: scale(.98); }
     .map-legend { position: relative; z-index: 460; max-width: 62%; padding: 9px 11px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 11px; background: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); pointer-events: none; }
     .legend-title { display: block; margin-bottom: 5px; color: #5b6c7e; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .5px; }
     .legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
@@ -232,7 +233,7 @@
       .panel-grip { display: none; }
       .panel-header { flex-basis: 66px; }
       .panel-content { padding: 16px 18px 13px; }
-      .layer-button { right: 444px; top: 24px; }
+      .map-modes { right: 444px; top: 24px; }
       .map-float-row { padding: 0 24px 20px; }
       .map-legend { max-width: 46%; }
     }
@@ -445,9 +446,6 @@
     .landing-nav { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top, 0px) + 12px) 18px 12px; border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, .95); backdrop-filter: blur(8px); }
     .landing-brand { display: flex; flex: 1; min-width: 0; align-items: center; gap: 10px; color: var(--navy); font-size: 18px; font-weight: 900; text-decoration: none; }
     .brand-mark { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 10px; }
-    .landing-site-link { display: none; color: var(--brand); font-size: 12px; font-weight: 800; text-decoration: none; }
-    .landing-site-link:hover { text-decoration: underline; }
-    @media (min-width: 620px) { .landing-site-link { display: inline; } }
     .landing-login { min-height: 40px; padding: 0 16px; border: 1px solid var(--brand); border-radius: 20px; color: #fff; background: var(--brand); font-size: 13px; font-weight: 800; cursor: pointer; }
     .landing-main { width: min(1080px, 100%); margin: 0 auto; padding: 24px 18px 36px; }
     .landing-kicker { margin: 0 0 10px; color: var(--brand); font-size: 11px; font-weight: 850; letter-spacing: .8px; text-transform: uppercase; }
@@ -455,19 +453,33 @@
     .landing-lead { max-width: 64ch; margin: 0 0 20px; color: #4a5c70; font-size: 15px; line-height: 1.6; }
     .landing-hero { display: grid; gap: 20px; align-items: start; }
     @media (min-width: 900px) { .landing-hero { grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 36px; } }
-    .landing-link-row { margin: 14px 0 0; font-size: 12.5px; }
-    .landing-link-row a { color: var(--brand); font-weight: 800; text-decoration: none; }
-    .landing-link-row a:hover { text-decoration: underline; }
-    .preview-card { padding: 18px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 14px 34px rgba(16, 42, 71, .12); }
-    .preview-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .preview-kicker { color: #33465c; font-size: 13.5px; font-weight: 850; }
-    .preview-label { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: #882b1e; background: #ffd0c8; font-size: 22px; font-weight: 950; }
-    .preview-facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
-    .preview-facts span { padding: 5px 9px; border-radius: 9px; color: #4b6073; background: #eff4f9; font-size: 11.5px; font-weight: 750; }
-    .preview-decision { display: flex; align-items: center; gap: 8px; padding: 11px 12px; border-radius: 12px; color: #12663c; background: #e7f7ee; }
-    .preview-decision strong { font-size: 13px; font-weight: 850; line-height: 1.3; }
+    .map-preview { padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 14px 34px rgba(16, 42, 71, .14); }
+    .map-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+    .map-preview-kicker { color: #33465c; font-size: 12.5px; font-weight: 850; }
+    .map-preview-mode { padding: 4px 9px; border-radius: 10px; color: #145ea8; background: #e8f2ff; font-size: 10px; font-weight: 850; white-space: nowrap; }
+    .map-preview-canvas { position: relative; height: 172px; overflow: hidden; border-radius: 12px; background: linear-gradient(#eef3f7, #e6eef4); }
+    .map-road { position: absolute; left: -10%; right: -10%; top: 74px; height: 18px; background: #dee7ee; box-shadow: inset 0 0 0 1px #d1dbe4; }
+    .map-road::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: repeating-linear-gradient(90deg, #fff 0 12px, transparent 12px 24px); }
+    .map-house { position: absolute; width: 46px; height: 34px; border-radius: 7px; box-shadow: 0 2px 6px rgba(16, 42, 71, .18); }
+    .map-house.green { top: 26px; left: 22px; background: #16a34a; }
+    .map-house.yellow { top: 26px; left: 92px; background: #eab308; }
+    .map-house.red { top: 26px; left: 162px; background: #dc2626; }
+    .map-house.small { width: 36px; height: 26px; }
+    .map-house.green.small { top: 104px; left: 44px; }
+    .map-house.gray { top: 104px; left: 112px; background: #94a3b8; }
+    .map-popup { margin-top: 10px; padding: 11px 12px; border: 1px solid #dbe6f0; border-radius: 12px; background: #fff; box-shadow: 0 8px 20px rgba(16, 42, 71, .1); }
+    .map-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .map-popup-head strong { color: var(--navy); font-size: 13px; font-weight: 850; }
+    .map-popup-head .preview-label { width: 30px; height: 30px; border-radius: 8px; font-size: 15px; }
+    .preview-label { display: grid; place-items: center; border-radius: 9px; color: #882b1e; background: #ffd0c8; font-weight: 950; }
     .preview-dot { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #22a55b; }
-    .preview-note { margin: 10px 0 0; color: #6b7a89; font-size: 11.5px; line-height: 1.5; }
+    .map-popup-facts { margin: 5px 0 7px; color: #5d6b7c; font-size: 11.5px; font-weight: 650; }
+    .map-popup-decision { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 9px; border-radius: 9px; color: #12663c; background: #e7f7ee; font-size: 12px; font-weight: 850; }
+    .step-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .step-strip li { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .step-num { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 50%; color: #fff; background: var(--brand); font-size: 12px; font-weight: 900; }
+    .step-strip strong { display: block; margin-bottom: 4px; color: var(--navy); font-size: 13px; font-weight: 850; line-height: 1.35; }
+    .step-strip p { margin: 0; color: #52657a; font-size: 12px; line-height: 1.5; }
     .landing-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
     .landing-cta { min-height: 50px; padding: 0 20px; border: 0; border-radius: 12px; color: #fff; background: var(--brand); font-size: 14px; font-weight: 850; cursor: pointer; box-shadow: 0 8px 20px rgba(20, 105, 210, .22); }
     .landing-cta.secondary { color: var(--navy); background: #fff; border: 1px solid var(--line); box-shadow: none; }
@@ -486,8 +498,12 @@
     .plan-card.featured { border-color: var(--brand); box-shadow: 0 10px 26px rgba(20, 105, 210, .14); }
     .plan-card h3 { margin: 0; color: var(--navy); font-size: 16px; font-weight: 900; }
     .plan-seats { margin: 0; color: #52657a; font-size: 12px; font-weight: 700; }
-    .plan-price { margin: 6px 0 12px; color: var(--navy); font-size: 28px; font-weight: 900; }
+    .plan-price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 6px 0 8px; color: var(--navy); font-size: 28px; font-weight: 900; }
     .plan-price span { color: #7b8896; font-size: 12px; font-weight: 700; }
+    .plan-old { text-decoration: line-through; }
+    .plan-per-seat { align-self: flex-start; margin: 0 0 12px; padding: 5px 9px; border-radius: 9px; color: #12663c; background: #e7f7ee; font-size: 12px; font-weight: 850; }
+    .plan-badge { align-self: flex-start; margin-bottom: 2px; padding: 3px 9px; border-radius: 10px; color: #145ea8; background: #e8f2ff; font-size: 10px; font-weight: 850; letter-spacing: .3px; text-transform: uppercase; }
+    .plan-roi { margin: 16px 0 0; padding: 12px 14px; border: 1px solid #d8e8fb; border-radius: 12px; color: #16467a; background: #f0f7ff; font-size: 12.5px; font-weight: 750; line-height: 1.5; }
     .plan-card button { margin-top: auto; min-height: 44px; border: 1px solid var(--brand); border-radius: 11px; color: var(--brand); background: #fff; font-size: 13px; font-weight: 850; cursor: pointer; }
     .plan-card.featured button { color: #fff; background: var(--brand); }
     .plan-note { margin: 14px 0 0; color: #7b8896; font-size: 12px; }
@@ -537,15 +553,14 @@
         <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-label="HuisCheck"><rect width="64" height="64" rx="14" fill="#1D4ED8"/><path d="M32 11 11 28h5.5v23h31V28H53L32 11Z" fill="#fff"/><path d="M20 30h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#22c55e"/><path d="M20 33.8h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#84cc16"/><path d="M20 37.6h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#eab308"/><path d="M20 41.4h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#f97316"/><path d="M20 45.2h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#dc2626"/></svg>
         <span>HuisCheck</span>
       </a>
-      <a class="landing-site-link" href="https://gethuischeck.nl">gethuischeck.nl</a>
       <button class="landing-login" id="landing-login" type="button">Inloggen</button>
     </header>
     <main class="landing-main">
       <section class="landing-hero">
         <div class="landing-hero-copy">
           <p class="landing-kicker">Voor deur-aan-deur teams in isolatie en verduurzaming</p>
-          <h1>Weet bij elke voordeur of een gesprek loont</h1>
-          <p class="landing-lead">HuisCheck laat op de kaart zien welk energielabel een woning heeft, wat de WOZ-waarde is en of de gemeente subsidie geeft. Je team loopt gericht de straten met slechte labels, in plaats van willekeurig aanbellen.</p>
+          <h1>Stuur je team alleen naar huizen waar subsidie ligt</h1>
+          <p class="landing-lead">Combineer energielabels, 2024 WOZ-waarden en gemeentelijke subsidieregels op één live kaart naast Briggs &amp; Walkers. Minder dichte deuren, hogere conversie per wijk.</p>
           <div class="landing-actions">
             <button class="landing-cta" id="landing-trial" type="button">Probeer 14 dagen gratis</button>
             <button class="landing-cta secondary" id="landing-login-hero" type="button">Inloggen</button>
@@ -556,14 +571,32 @@
             <li>Subsidieregels van de gemeente als stoplicht</li>
             <li>Past naast Briggs &amp; Walkers, zonder dubbele invoer</li>
           </ul>
-          <p class="landing-link-row"><a href="https://gethuischeck.nl">Lees meer op gethuischeck.nl</a></p>
         </div>
-        <aside class="preview-card" aria-label="Voorbeeld van een woning in HuisCheck">
-          <div class="preview-card-head"><span class="preview-kicker">Kerkstraat 24, Alkmaar</span><span class="preview-label">F</span></div>
-          <div class="preview-facts"><span>Bouwjaar 1968</span><span>WOZ € 385.000</span></div>
-          <div class="preview-decision"><span class="preview-dot"></span><strong>Groen: direct subsidie kansrijk</strong></div>
-          <p class="preview-note">Energielabel F, bouwjaar 1968 en WOZ € 385.000 vallen binnen de isolatieregeling van gemeente Alkmaar.</p>
+        <aside class="map-preview" aria-label="Voorbeeld van de kaart in HuisCheck">
+          <div class="map-preview-head"><span class="map-preview-kicker">Kerkstraat, Alkmaar</span><span class="map-preview-mode">Subsidie-stoplicht</span></div>
+          <div class="map-preview-canvas" role="img" aria-label="Drie panden in groen, geel en rood">
+            <span class="map-house green"></span>
+            <span class="map-house yellow"></span>
+            <span class="map-house red"></span>
+            <span class="map-road"></span>
+            <span class="map-house green small"></span>
+            <span class="map-house gray"></span>
+          </div>
+          <div class="map-popup">
+            <div class="map-popup-head"><strong>Kerkstraat 24, Alkmaar</strong><span class="preview-label">F</span></div>
+            <p class="map-popup-facts">Label F · WOZ € 385.000 · Bouwjaar 1968</p>
+            <p class="map-popup-decision"><span class="preview-dot"></span>Groen: Subsidie kansrijk</p>
+          </div>
         </aside>
+      </section>
+
+      <section class="landing-section landing-steps">
+        <h2>Zo werkt het in 3 stappen</h2>
+        <ol class="step-strip">
+          <li><span class="step-num">1</span><strong>Manager stelt gemeenteregels en dagblok in</strong><p>Kies de gemeente, de WOZ-grens en de labels die subsidie krijgen.</p></li>
+          <li><span class="step-num">2</span><strong>Loper ziet direct groene, gele en rode huizen</strong><p>De kaart kleurt elk pand op de subsidieregels van die gemeente.</p></li>
+          <li><span class="step-num">3</span><strong>Direct loggen naast Briggs &amp; Walkers</strong><p>Bezoek en resultaat gaan mee in dezelfde route, zonder dubbele invoer.</p></li>
+        </ol>
       </section>
 
       <section class="landing-section">
@@ -584,23 +617,27 @@
           <article class="plan-card">
             <h3>Starter</h3>
             <p class="plan-seats">Tot 10 actieve teamleden (incl. managers)</p>
-            <p class="plan-price">€ 49 <span>/ maand</span></p>
+            <p class="plan-price">€ 49 <span>/ maand</span> <span class="plan-old">Normaal € 99</span></p>
+            <p class="plan-per-seat">€ 4,90 per gebruiker / mnd</p>
             <button type="button" data-plan="Starter 10">Probeer 14 dagen gratis</button>
           </article>
           <article class="plan-card featured">
+            <span class="plan-badge">Meest gekozen</span>
             <h3>Groei</h3>
             <p class="plan-seats">Tot 30 actieve teamleden (incl. managers)</p>
-            <p class="plan-price">€ 119 <span>/ maand</span></p>
+            <p class="plan-price">€ 119 <span>/ maand</span> <span class="plan-old">Normaal € 239</span></p>
+            <p class="plan-per-seat">€ 3,97 per gebruiker / mnd</p>
             <button type="button" data-plan="Groei 30">Probeer 14 dagen gratis</button>
           </article>
           <article class="plan-card">
             <h3>Scale</h3>
             <p class="plan-seats">Tot 75 actieve teamleden (incl. managers)</p>
-            <p class="plan-price">€ 249 <span>/ maand</span></p>
+            <p class="plan-price">€ 249 <span>/ maand</span> <span class="plan-old">Normaal € 499</span></p>
+            <p class="plan-per-seat">€ 3,32 per gebruiker / mnd</p>
             <button type="button" data-plan="Scale 75">Probeer 14 dagen gratis</button>
           </article>
         </div>
-        <p class="plan-note">14 dagen gratis · maandelijks opzegbaar · alle actieve teamleden tellen mee, managers én verkopers.</p>
+        <p class="plan-roi">Eén extra afspraak per maand verdient het hele teamabonnement al terug. 14 dagen gratis testen, maandelijks opzegbaar.</p>
       </section>
     </main>
     <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming · <a href="https://gethuischeck.nl">gethuischeck.nl</a></footer>
@@ -719,10 +756,10 @@
         <div class="suggestions" id="suggestions" role="listbox" aria-label="Adres suggesties"></div>
       </div>
 
-      <button class="layer-button" id="layer-button" type="button" aria-label="Wissel kaartkleuren">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 9 5-9 5-9-5 9-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m3 13 9 5 9-5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
-        <span class="layer-name" id="layer-name">Kaart: Standaard</span>
-      </button>
+      <div class="map-modes" id="map-modes" role="tablist" aria-label="Kaartkleuren">
+        <button class="map-mode active" id="mode-label" type="button" role="tab" aria-selected="true">Energielabel</button>
+        <button class="map-mode" id="mode-stoplight" type="button" role="tab" aria-selected="false">Subsidie-stoplicht</button>
+      </div>
       <div class="map-float-row">
         <div class="map-legend" id="map-legend" hidden>
           <span class="legend-title" id="legend-title"></span>

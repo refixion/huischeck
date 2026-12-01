@@ -8,7 +8,9 @@
   const LAST_HOUSE_KEY = 'huischeck-last-house-v1';
   const WOZ_URL = 'https://www.wozwaardeloket.nl';
   const CBS = 'https://opendata.cbs.nl/ODataApi/odata/85618NED';
-  const WARMTE_MODES = ['Standaard', 'Bouwjaar', 'Energielabel'];
+  const MODE_LABEL = 2;
+  const MODE_STOPLIGHT = 3;
+  const MODE_NAMES = { 2: 'Energielabel', 3: 'Subsidie-stoplicht' };
   let serverRules = [];
   let sessionUser = null;
 
@@ -17,18 +19,18 @@
     if (!response || response.status !== 401) return;
     window.dispatchEvent(new CustomEvent('huischeck:session-revoked'));
   }
-  const DEFAULT_STYLE = { fillColor: '#14919B', fillOpacity: 0.75, color: '#0B4F6C', weight: 1.5, bubblingMouseEvents: false };
-  const HEAT_STYLES = {
-    old: { fillColor: '#e1573c', fillOpacity: 0.8, color: '#9c341f', weight: 1.5 },
-    mid: { fillColor: '#f2c53d', fillOpacity: 0.8, color: '#9a7510', weight: 1.5 },
-    new: { fillColor: '#4ba96b', fillOpacity: 0.8, color: '#266e3f', weight: 1.5 },
-    unknown: { fillColor: '#aebbc6', fillOpacity: 0.75, color: '#758693', weight: 1.5 },
-    good: { fillColor: '#4ba96b', fillOpacity: 0.8, color: '#266e3f', weight: 1.5 },
-    poor: { fillColor: '#e1573c', fillOpacity: 0.8, color: '#9c341f', weight: 1.5 },
-    unchecked: { fillColor: '#bcd9ed', fillOpacity: 0.7, color: '#6b9bbd', weight: 1.5 }
-  };
 
-  let heatMode = 0;
+  const STOPLIGHT_STYLES = {
+    green: { fillColor: '#16A34A', fillOpacity: 0.85, color: '#15803D', weight: 1.3, bubblingMouseEvents: false },
+    yellow: { fillColor: '#EAB308', fillOpacity: 0.85, color: '#A16207', weight: 1.3, bubblingMouseEvents: false },
+    red: { fillColor: '#DC2626', fillOpacity: 0.85, color: '#991B1B', weight: 1.3, bubblingMouseEvents: false },
+    gray: { fillColor: '#94A3B8', fillOpacity: 0.7, color: '#64748B', weight: 1.2, bubblingMouseEvents: false }
+  };
+  let activeMunicipality = '';
+  let municipalityTimer = null;
+  let municipalityRequestId = 0;
+
+  let heatMode = MODE_LABEL;
   const REGION_ZOOM_MAX = 15;
   const BUILDING_ZOOM_MIN = 16;
   let regionStats = new Map();
@@ -130,8 +132,8 @@
   const wozMain = document.getElementById('woz-main');
   const wozLatest = document.getElementById('woz-latest');
   const insightBadges = document.getElementById('insight-badges');
-  const layerButton = document.getElementById('layer-button');
-  const layerName = document.getElementById('layer-name');
+  const modeLabelButton = document.getElementById('mode-label');
+  const modeStoplightButton = document.getElementById('mode-stoplight');
   const historyList = document.getElementById('history-list');
   const historyCount = document.getElementById('history-count');
   const emptyState = document.getElementById('empty-state');
@@ -325,6 +327,7 @@
     loadWozValue(house);
     loadRentalHint(house);
     refreshNeighbours(house);
+    if (heatMode === MODE_STOPLIGHT) refreshActiveMunicipality();
   }
 
   function rememberHouse(house) {
@@ -875,7 +878,7 @@
       selectedBuildingLayer = null;
       if (data && Array.isArray(data.features)) buildingLayer.addData(data);
       // De labels starten pas nadat de panden op de kaart staan.
-      if (heatMode === 2) scheduleVisibleLabels();
+      scheduleVisibleLabels();
     } catch (error) {
       if (error.name !== 'AbortError' && controller === buildingController) showToast('Gebouwen laden lukt nu niet.');
     }
@@ -1342,6 +1345,7 @@
         custom_rules: rule.custom_rules || []
       }));
       renderInsights();
+      if (heatMode === MODE_STOPLIGHT) { refreshMapStyles(); renderLegend(); }
     } catch (_) { /* offline */ }
   }
 
@@ -1424,30 +1428,113 @@
   }
 
   function styleForFeature(feature) {
-    if (heatMode === 1) {
-      const year = Number(String(feature?.properties?.bouwjaar || '').match(/\b(?:18|19|20)\d{2}\b/)?.[0]);
-      if (!year) return HEAT_STYLES.unknown;
-      if (year < 1975) return HEAT_STYLES.old;
-      if (year <= 1992) return HEAT_STYLES.mid;
-      return HEAT_STYLES.new;
+    if (heatMode === MODE_STOPLIGHT) return stoplightStyleForFeature(feature);
+    const base = { fillColor: '#9ca3af', fillOpacity: 0.72, color: '#6b7280', weight: 1.3, bubblingMouseEvents: false };
+    const geoKey = featureCenterKey(feature);
+    const house = normalizeHouse(feature?.properties || {});
+    const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
+    const entry = buildingLabels.get(geoKey) || addressEntry;
+    if (entry && entry.label) {
+      const color = heatColor(entry.label);
+      return { fillColor: color, fillOpacity: 0.88, color: color, weight: 1.3, bubblingMouseEvents: false };
     }
-    if (heatMode === 2) {
-      const base = { fillColor: '#9ca3af', fillOpacity: 0.72, color: '#6b7280', weight: 1.3, bubblingMouseEvents: false };
-      const geoKey = featureCenterKey(feature);
-      const house = normalizeHouse(feature?.properties || {});
-      const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
-      const entry = buildingLabels.get(geoKey) || addressEntry;
-      if (entry && entry.label) {
-        const color = heatColor(entry.label);
-        return { fillColor: color, fillOpacity: 0.88, color: color, weight: 1.3, bubblingMouseEvents: false };
-      }
-      if (entry) return base;
-      if (geoKey && pendingLabels.has(geoKey)) {
-        return { fillColor: '#93C5FD', fillOpacity: 0.8, color: '#6B9BC4', weight: 1.3, bubblingMouseEvents: false };
-      }
-      return base;
+    if (entry) return base;
+    if (geoKey && pendingLabels.has(geoKey)) {
+      return { fillColor: '#93C5FD', fillOpacity: 0.8, color: '#6B9BC4', weight: 1.3, bubblingMouseEvents: false };
     }
-    return DEFAULT_STYLE;
+    return base;
+  }
+
+  // ---- Subsidie-stoplicht: elk pand op de regels van de actieve gemeente ----
+
+  function ruleForMunicipality(name) {
+    const key = String(name || '').trim().toLowerCase();
+    if (!key) return null;
+    return serverRules.find((rule) => String(rule.gemeentenaam || '').trim().toLowerCase() === key) || null;
+  }
+
+  function activeMunicipalityName() {
+    return String(activeMunicipality || selectedHouse?.municipality || '').trim().toLowerCase();
+  }
+
+  function buildingHouseFor(feature) {
+    const properties = feature?.properties || {};
+    const year = Number(String(properties.bouwjaar || '').match(/\b(?:18|19|20)\d{2}\b/)?.[0]);
+    const areaText = String(properties.oppervlakte || '').replace(/[^\d]/g, '');
+    const area = Number(areaText);
+    return {
+      buildingYear: Number.isFinite(year) ? year : NaN,
+      area: Number.isFinite(area) && area > 0 ? area : null,
+      usage: String(properties.gebruiksdoel || properties.gebruik || '').trim(),
+      postcode: '',
+      number: '',
+      nummeraanduidingId: String(properties.nummeraanduiding_id || properties.nummeraanduidingId || '').trim()
+    };
+  }
+
+  function stoplightStyleForFeature(feature) {
+    const rule = ruleForMunicipality(activeMunicipalityName());
+    if (!rule) return STOPLIGHT_STYLES.gray;
+    const geoKey = featureCenterKey(feature);
+    const house = buildingHouseFor(feature);
+    const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
+    const entry = buildingLabels.get(geoKey) || addressEntry;
+    const label = String(entry?.label || '').trim().toUpperCase();
+    const sameAddress = house.nummeraanduidingId
+      && String(selectedHouse?.nummeraanduidingId || '') === house.nummeraanduidingId;
+    const selectedKey = selectedBuildingLayer?.feature ? featureCenterKey(selectedBuildingLayer.feature) : '';
+    const sameBuilding = Boolean(selectedKey) && Boolean(geoKey) && selectedKey === geoKey;
+    const woz = sameAddress || sameBuilding ? wozAmount(wozData?.woz2024) : NaN;
+    const result = evaluateMunicipalStatus(rule, house, label, woz);
+    return STOPLIGHT_STYLES[result.color] || STOPLIGHT_STYLES.gray;
+  }
+
+  // De gemeente van de regels volgt de gekozen woning of anders het midden van de kaart.
+  function refreshActiveMunicipality() {
+    if (heatMode !== MODE_STOPLIGHT) return;
+    const selected = String(selectedHouse?.municipality || '').trim();
+    if (selected) {
+      if (activeMunicipality !== selected) {
+        activeMunicipality = selected;
+        refreshMapStyles();
+        renderLegend();
+      }
+      return;
+    }
+    const requestId = ++municipalityRequestId;
+    window.clearTimeout(municipalityTimer);
+    municipalityTimer = window.setTimeout(async () => {
+      const center = map.getCenter();
+      const name = await reverseMunicipality(center.lat, center.lng);
+      if (requestId !== municipalityRequestId) return;
+      const next = String(name || '').trim();
+      if (next === activeMunicipality) return;
+      activeMunicipality = next;
+      refreshMapStyles();
+      renderLegend();
+    }, 320);
+  }
+
+  function setHeatMode(mode, silent) {
+    heatMode = mode === MODE_STOPLIGHT ? MODE_STOPLIGHT : MODE_LABEL;
+    const labelActive = heatMode === MODE_LABEL;
+    modeLabelButton.classList.toggle('active', labelActive);
+    modeStoplightButton.classList.toggle('active', !labelActive);
+    modeLabelButton.setAttribute('aria-selected', String(labelActive));
+    modeStoplightButton.setAttribute('aria-selected', String(!labelActive));
+    if (!silent) {
+      renderLegend();
+      refreshMapStyles();
+      scheduleVisibleLabels();
+      if (!labelActive) refreshActiveMunicipality();
+      scheduleRegionLoad();
+      showToast('Kaart: ' + MODE_NAMES[heatMode]);
+      return;
+    }
+    renderLegend();
+    refreshMapStyles();
+    scheduleVisibleLabels();
+    scheduleRegionLoad();
   }
 
   function refreshMapStyles() {
@@ -1586,7 +1673,7 @@
   }
 
   async function fetchVisibleLabels() {
-    if (heatMode !== 2 || map.getZoom() < BUILDING_ZOOM_MIN) return;
+    if (map.getZoom() < BUILDING_ZOOM_MIN) return;
     if (labelJob?.running) { labelJob.pending = true; return; }
     labelJob = { running: true, pending: false };
     const layers = visibleLayers();
@@ -1630,14 +1717,14 @@
   }
 
   const LEGENDS = {
-    1: { title: 'Bouwjaar', items: [['#e1573c', '< 1975'], ['#f2c53d', '1975–1992'], ['#4ba96b', '> 1992'], ['#aebbc6', 'Onbekend']] },
     2: { title: 'Energielabel', items: [['#16a34a', 'A++ t/m A'], ['#22c55e', 'B'], ['#eab308', 'C'], ['#f97316', 'D'], ['#dc2626', 'E t/m G'], ['#9ca3af', 'Geen label']] },
+    stoplight: { title: 'Subsidie-stoplicht', items: [['#16a34a', 'Groen: kansrijk'], ['#eab308', 'Geel: check nodig'], ['#dc2626', 'Rood: afgewezen'], ['#94a3b8', 'Geen gemeenteregel']] },
     region: { title: 'Kansrijke regio', items: [['#16a34a', 'Zeer kansrijk'], ['#84cc16', 'Kansrijk'], ['#f59e0b', 'Matig'], ['#dc2626', 'Verzadigd']] }
   };
 
   function legendForMode() {
-    if (heatMode === 1) return LEGENDS[1];
-    if (heatMode === 2) return map.getZoom() <= REGION_ZOOM_MAX ? LEGENDS.region : LEGENDS[2];
+    if (heatMode === MODE_STOPLIGHT) return LEGENDS.stoplight;
+    if (heatMode === MODE_LABEL) return map.getZoom() <= REGION_ZOOM_MAX ? LEGENDS.region : LEGENDS[2];
     return null;
   }
 
@@ -1934,7 +2021,7 @@
   }
 
   function syncRegionLayer() {
-    const regional = heatMode === 2 && map.getZoom() <= REGION_ZOOM_MAX;
+    const regional = heatMode === MODE_LABEL && map.getZoom() <= REGION_ZOOM_MAX;
     if (regional) {
       if (!map.hasLayer(regionLayer)) regionLayer.addTo(map);
       loadRegionStats();
@@ -1954,11 +2041,8 @@
   function focusRegion(name) {
     const target = String(name || '').trim();
     if (!target) return;
-    if (heatMode !== 2) {
-      heatMode = 2;
-      layerName.textContent = 'Kaart: ' + WARMTE_MODES[heatMode];
-      layerButton.title = 'Kaartkleuren: ' + WARMTE_MODES[heatMode];
-      refreshMapStyles();
+    if (heatMode !== MODE_LABEL) {
+      setHeatMode(MODE_LABEL, true);
     }
     mapInteracted = true;
     const findLayer = () => {
@@ -1990,18 +2074,10 @@
 
   regionCloseButton.addEventListener('click', hideRegionCard);
 
-  layerButton.addEventListener('click', () => {
-    heatMode = (heatMode + 1) % WARMTE_MODES.length;
-    layerName.textContent = 'Kaart: ' + WARMTE_MODES[heatMode];
-    layerButton.title = 'Kaartkleuren: ' + WARMTE_MODES[heatMode];
-    renderLegend();
-    refreshMapStyles();
-    if (heatMode === 2) scheduleVisibleLabels();
-    scheduleRegionLoad();
-    showToast('Kaart: ' + WARMTE_MODES[heatMode]);
-  });
-  map.on('moveend zoomend', () => { if (heatMode === 2) scheduleVisibleLabels(); });
-  map.on('moveend zoomend', () => { renderLegend(); scheduleRegionLoad(); });
+  modeLabelButton.addEventListener('click', () => setHeatMode(MODE_LABEL));
+  modeStoplightButton.addEventListener('click', () => setHeatMode(MODE_STOPLIGHT));
+  map.on('moveend zoomend', () => { if (heatMode === MODE_LABEL) scheduleVisibleLabels(); });
+  map.on('moveend zoomend', () => { renderLegend(); scheduleRegionLoad(); if (heatMode === MODE_STOPLIGHT) refreshActiveMunicipality(); });
   renderLegend();
 
   function wozAmount(value) {
