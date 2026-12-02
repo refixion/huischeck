@@ -453,39 +453,48 @@
     .landing-lead { max-width: 64ch; margin: 0 0 20px; color: #4a5c70; font-size: 15px; line-height: 1.6; }
     .landing-hero { display: grid; gap: 20px; align-items: start; }
     @media (min-width: 900px) { .landing-hero { grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 36px; } }
-    .street-preview { padding: 16px; border-radius: 20px; background: #0F172A; box-shadow: 0 18px 42px rgba(8, 20, 40, .32); }
-    .street-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
-    .street-preview-kicker { color: #f8fafc; font-size: 12.5px; font-weight: 850; }
-    .street-preview-mode { padding: 4px 9px; border-radius: 10px; color: #93c5fd; background: rgba(147, 197, 253, .14); font-size: 10px; font-weight: 850; white-space: nowrap; }
-    .street-scene { position: relative; height: 168px; overflow: hidden; border-radius: 14px; background: linear-gradient(180deg, #111c31, #0b1425); }
-    .street-road { position: absolute; left: -4%; right: -4%; top: 104px; height: 18px; background: #1e293b; box-shadow: inset 0 0 0 1px #26364d; }
-    .street-road::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: repeating-linear-gradient(90deg, #64748b 0 12px, transparent 12px 24px); }
-    .street-house { position: absolute; top: 42px; display: grid; place-items: center; width: 58px; height: 60px; padding: 0; border: 2px solid rgba(255, 255, 255, .18); border-radius: 10px 10px 4px 4px; font-size: 13px; font-weight: 900; cursor: pointer; transition: transform .12s ease, box-shadow .15s ease; }
-    .street-house:active { transform: scale(.97); }
-    .street-house.green { left: 5%; color: #062d18; background: #16A34A; }
-    .street-house.yellow { left: 35%; color: #3b2b00; background: #EAB308; }
-    .street-house.red { left: 65%; color: #2b0805; background: #DC2626; }
-    .street-house.ghost { left: 85%; top: 56px; width: 40px; height: 46px; border-style: dashed; color: #94a3b8; background: #334155; cursor: default; }
-    .street-house.active { box-shadow: 0 0 0 3px #F8FAFC, 0 8px 18px rgba(0, 0, 0, .35); }
-    .street-card { margin-top: 12px; padding: 12px 13px; border: 1px solid rgba(148, 163, 184, .24); border-radius: 14px; background: rgba(148, 163, 184, .12); }
-    .street-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .street-card-head strong { color: #f8fafc; font-size: 13.5px; font-weight: 850; }
-    .street-label { display: grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #882b1e; background: #ffd0c8; font-size: 15px; font-weight: 950; }
-    .street-label[data-tone="orange"] { color: #8b4500; background: #ffe0b6; }
-    .street-label[data-tone="green"] { color: #075c2f; background: #c9f1d5; }
-    .street-facts { margin: 6px 0 8px; color: #94a3b8; font-size: 11.5px; font-weight: 650; }
-    .street-status { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; font-size: 12px; font-weight: 850; }
-    .street-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; }
-    .street-card[data-tone="green"] .street-status { color: #86efac; }
-    .street-card[data-tone="green"] .street-dot { background: #16A34A; }
-    .street-card[data-tone="yellow"] .street-status { color: #fde68a; }
-    .street-card[data-tone="yellow"] .street-dot { background: #EAB308; }
-    .street-card[data-tone="red"] .street-status { color: #fca5a5; }
-    .street-card[data-tone="red"] .street-dot { background: #DC2626; }
-    .street-woz { width: 100%; min-height: 46px; border: 0; border-radius: 11px; color: #0F172A; background: #F8FAFC; font-size: 12.5px; font-weight: 850; line-height: 1.25; cursor: pointer; }
-    .street-woz:active { background: #e2e8f0; }
-    .landing-toast { position: fixed; z-index: 1600; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 12px; color: #fff; background: #0F172A; box-shadow: 0 8px 22px rgba(8, 20, 40, .3); font-size: 12.5px; font-weight: 800; text-align: center; opacity: 0; transform: translate(-50%, 10px); pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
-    .landing-toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .app-preview { overflow: hidden; border: 1px solid #dfe6ee; border-radius: 20px; background: #fff; box-shadow: 0 18px 42px rgba(16, 42, 71, .16); }
+    .app-preview-bar { display: flex; align-items: center; gap: 8px; padding: 9px 10px; background: #1D4ED8; }
+    .app-preview-brand { display: flex; flex: 0 0 auto; align-items: center; gap: 7px; color: #fff; font-size: 12.5px; font-weight: 850; }
+    .app-preview-logo { width: 24px; height: 24px; border-radius: 7px; }
+    .app-preview-modes { display: flex; gap: 3px; margin-left: auto; padding: 3px; border-radius: 14px; background: rgba(255, 255, 255, .16); }
+    .app-preview-mode { min-height: 26px; padding: 0 8px; border: 0; border-radius: 11px; color: #e6efff; background: transparent; font-size: 9.5px; font-weight: 850; white-space: nowrap; cursor: pointer; }
+    .app-preview-mode.active { color: #145ea8; background: #fff; }
+    @media (max-width: 380px) { .app-preview-brand span { display: none; } }
+    .app-preview-map { position: relative; height: 200px; overflow: hidden; background: #e9eef2; }
+    .app-preview-streets { position: absolute; inset: 0; width: 100%; height: 100%; }
+    .mini-house { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .mini-house svg { display: block; width: 100%; height: 100%; }
+    .mini-house polygon { fill: var(--house, #9ca3af); stroke: #f4f7fa; stroke-width: 2.5; stroke-linejoin: round; vector-effect: non-scaling-stroke; transition: fill .18s ease, stroke .18s ease; }
+    .mini-house.active polygon { stroke: #F59E0B; stroke-width: 4; }
+    .mini-house:focus-visible { outline: none; }
+    .mini-house:focus-visible polygon { stroke: #1D4ED8; stroke-width: 4; }
+    .mini-house-num { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 9px; font-weight: 900; text-shadow: 0 1px 2px rgba(0, 0, 0, .45); pointer-events: none; }
+    .app-preview-legend { position: absolute; left: 8px; bottom: 8px; display: flex; align-items: center; gap: 5px; max-width: calc(100% - 16px); padding: 4px 7px; border-radius: 7px; background: rgba(255, 255, 255, .93); box-shadow: 0 1px 4px rgba(16, 42, 71, .12); color: #3c4f61; font-size: 8.5px; font-weight: 750; line-height: 1.3; }
+    .app-preview-legend .legend-dot { width: 8px; height: 8px; }
+    .app-preview-legend .legend-item { gap: 3px; font-size: 8.5px; font-weight: 750; }
+    .app-preview-sheet { position: relative; padding: 9px 13px 14px; border-top: 1px solid #eef2f6; background: #fff; }
+    .app-preview-grip { display: block; width: 32px; height: 3px; margin: 0 auto 8px; border-radius: 3px; background: #d9e1ea; }
+    .app-preview-sheet-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+    .app-preview-kicker { margin-bottom: 2px; color: #1469d2; font-size: 8.5px; font-weight: 850; letter-spacing: .7px; text-transform: uppercase; }
+    .app-preview-address { display: block; color: #16283d; font-size: 15px; font-weight: 850; line-height: 1.2; }
+    .app-preview-meta { margin-top: 3px; color: #6d7c8c; font-size: 11px; font-weight: 650; }
+    .mini-label { display: grid; flex: 0 0 auto; place-items: center; width: 34px; height: 32px; border-radius: 9px; color: #882b1e; background: #ffd0c8; font-size: 15px; font-weight: 950; }
+    .mini-label[data-tone="green"] { color: #075c2f; background: #c9f1d5; }
+    .mini-label[data-tone="yellow"] { color: #665000; background: #fff1b7; }
+    .mini-label[data-tone="orange"] { color: #8b4500; background: #ffe0b6; }
+    .mini-label[data-tone="red"] { color: #882b1e; background: #ffd0c8; }
+    .mini-status { display: inline-flex; align-items: center; gap: 6px; margin: 9px 0 0; padding: 5px 9px; border-radius: 9px; font-size: 11px; font-weight: 850; }
+    .mini-status[data-tone="green"] { color: #0d6330; background: #dcf5e4; }
+    .mini-status[data-tone="yellow"] { color: #7a5100; background: #fff3cd; }
+    .mini-status[data-tone="red"] { color: #8a1c1c; background: #ffe3e3; }
+    .mini-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .mini-feedback { margin: 9px 0 0; padding: 6px 9px; border-radius: 8px; color: #12663c; background: #e7f7ee; font-size: 10.5px; font-weight: 800; line-height: 1.35; }
+    .mini-feedback.is-error { color: #8a1c1c; background: #ffe9e9; }
+    .mini-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+    .mini-action { min-height: 40px; padding: 0 8px; border: 1px solid #e7edf4; border-radius: 10px; color: #26445f; background: #f4f7fb; font-size: 10.5px; font-weight: 850; line-height: 1.2; cursor: pointer; }
+    .mini-action.primary { border-color: transparent; color: #fff; background: #1469d2; }
+    .mini-action:active { transform: scale(.985); }
     .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     .compare-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
     .compare-card.bad { border-color: #f2d4d0; background: #fff8f7; }
@@ -500,7 +509,14 @@
     .roi-card { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
     .roi-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; color: #26394f; font-size: 13px; font-weight: 800; }
     .roi-row output { color: var(--brand); font-size: 17px; font-weight: 900; }
-    .roi-range { width: 100%; height: 36px; accent-color: var(--brand); }
+    .roi-range { display: block; width: 100%; height: 36px; margin: 2px 0 0; padding: 0; border: 0; background: transparent; -webkit-appearance: none; appearance: none; touch-action: pan-y; cursor: pointer; }
+    .roi-range::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; background: linear-gradient(to right, #1D4ED8 0%, #1D4ED8 var(--roi-fill, 14%), #e2e8f0 var(--roi-fill, 14%), #e2e8f0 100%); }
+    .roi-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 24px; height: 24px; margin-top: -8px; border: 3px solid #fff; border-radius: 50%; background: #1D4ED8; box-shadow: 0 2px 7px rgba(16, 42, 71, .32); }
+    .roi-range::-moz-range-track { height: 8px; border-radius: 999px; background: #e2e8f0; }
+    .roi-range::-moz-range-progress { height: 8px; border-radius: 999px; background: #1D4ED8; }
+    .roi-range::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: #1D4ED8; }
+    .roi-range:focus-visible { outline: 2px solid #1D4ED8; outline-offset: 4px; }
+    .roi-scale { display: flex; justify-content: space-between; margin-top: -2px; color: #8492a1; font-size: 10px; font-weight: 750; }
     .roi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
     .roi-stat { padding: 12px; border-radius: 12px; background: var(--soft); }
     .roi-stat span { display: block; color: #6b7a89; font-size: 10px; font-weight: 850; letter-spacing: .4px; text-transform: uppercase; }
@@ -605,26 +621,83 @@
             <li>Werkt naast Briggs &amp; Walkers, zonder dubbele invoer</li>
           </ul>
         </div>
-        <aside class="street-preview" aria-label="Interactief straatvoorbeeld met drie woningen">
-          <div class="street-preview-head">
-            <span class="street-preview-kicker">Kerkstraat, Alkmaar</span>
-            <span class="street-preview-mode">Live preview</span>
-          </div>
-          <div class="street-scene" role="group" aria-label="Kies een woning in de straat">
-            <span class="street-road" aria-hidden="true"></span>
-            <span class="street-house ghost" aria-hidden="true">30</span>
-            <button class="street-house green active" type="button" data-house-key="kerkstraat-24" aria-pressed="true">24</button>
-            <button class="street-house yellow" type="button" data-house-key="kerkstraat-26" aria-pressed="false">26</button>
-            <button class="street-house red" type="button" data-house-key="kerkstraat-28" aria-pressed="false">28</button>
-          </div>
-          <div class="street-card" id="preview-card" data-tone="green">
-            <div class="street-card-head">
-              <strong id="preview-address">Kerkstraat 24, Alkmaar</strong>
-              <span class="street-label" id="preview-label" data-tone="red">F</span>
+        <aside class="app-preview" aria-label="Interactieve preview van de HuisCheck-app op de Amelandstraat">
+          <div class="app-preview-bar">
+            <span class="app-preview-brand">
+              <svg class="app-preview-logo" viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" rx="14" fill="#1D4ED8"/><path d="M32 11 11 28h5.5v23h31V28H53L32 11Z" fill="#fff"/><path d="M20 30h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#22c55e"/><path d="M20 33.8h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#84cc16"/><path d="M20 37.6h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#eab308"/><path d="M20 41.4h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#f97316"/><path d="M20 45.2h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#dc2626"/></svg>
+              <span>HuisCheck</span>
+            </span>
+            <div class="app-preview-modes" role="tablist" aria-label="Kaartkleuren in de preview">
+              <button class="app-preview-mode active" id="preview-mode-label" type="button" role="tab" aria-selected="true">Energielabel</button>
+              <button class="app-preview-mode" id="preview-mode-stoplight" type="button" role="tab" aria-selected="false">Subsidie-stoplicht</button>
             </div>
-            <p class="street-facts" id="preview-facts">Bouwjaar 1968 · WOZ € 385.000</p>
-            <p class="street-status"><span class="street-dot"></span><span id="preview-status-text">Groen: Subsidie kansrijk</span></p>
-            <button class="street-woz" id="preview-woz" type="button">Open WOZ-loket (adres gekopieerd)</button>
+          </div>
+          <div class="app-preview-map">
+            <svg class="app-preview-streets" viewBox="0 0 360 208" preserveAspectRatio="none" aria-hidden="true">
+              <rect width="360" height="208" fill="#e9eef2"/>
+              <rect x="0" y="0" width="360" height="34" fill="#e3ebe3"/>
+              <rect x="0" y="174" width="360" height="34" fill="#e3ebe3"/>
+              <rect x="0" y="88" width="360" height="6" fill="#dde5eb"/>
+              <rect x="0" y="92" width="360" height="28" fill="#f6f8fa"/>
+              <line x1="0" y1="106" x2="360" y2="106" stroke="#d7dee5" stroke-width="1.6" stroke-dasharray="10 9"/>
+              <rect x="0" y="120" width="360" height="6" fill="#dde5eb"/>
+              <rect x="166" y="0" width="8" height="88" fill="#f6f8fa"/>
+              <rect x="166" y="126" width="8" height="82" fill="#f6f8fa"/>
+              <circle cx="34" cy="24" r="6" fill="#cfe0cf"/>
+              <circle cx="330" cy="26" r="7" fill="#cfe0cf"/>
+              <circle cx="60" cy="186" r="6" fill="#cfe0cf"/>
+              <circle cx="316" cy="188" r="6" fill="#cfe0cf"/>
+            </svg>
+            <button class="mini-house" type="button" data-house="10" aria-pressed="false" aria-label="Amelandstraat 10" style="left:4%;top:7%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,8 94,8 94,92 6,92"/></svg>
+              <span class="mini-house-num">10</span>
+            </button>
+            <button class="mini-house active" type="button" data-house="12" aria-pressed="true" aria-label="Amelandstraat 12" style="left:27%;top:7%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,4 62,4 62,10 94,10 94,94 6,94"/></svg>
+              <span class="mini-house-num">12</span>
+            </button>
+            <button class="mini-house" type="button" data-house="14" aria-pressed="false" aria-label="Amelandstraat 14" style="left:50%;top:7%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,6 94,6 94,94 40,94 40,70 6,70"/></svg>
+              <span class="mini-house-num">14</span>
+            </button>
+            <button class="mini-house" type="button" data-house="16" aria-pressed="false" aria-label="Amelandstraat 16" style="left:73%;top:7%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,6 94,6 94,66 88,66 88,94 6,94"/></svg>
+              <span class="mini-house-num">16</span>
+            </button>
+            <button class="mini-house" type="button" data-house="18" aria-pressed="false" aria-label="Amelandstraat 18" style="left:4%;top:59%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,8 94,8 94,92 30,92 30,72 6,72"/></svg>
+              <span class="mini-house-num">18</span>
+            </button>
+            <button class="mini-house" type="button" data-house="20" aria-pressed="false" aria-label="Amelandstraat 20" style="left:27%;top:59%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,4 94,4 94,94 6,94"/></svg>
+              <span class="mini-house-num">20</span>
+            </button>
+            <button class="mini-house" type="button" data-house="22" aria-pressed="false" aria-label="Amelandstraat 22" style="left:50%;top:59%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,10 60,10 60,4 94,4 94,94 6,94"/></svg>
+              <span class="mini-house-num">22</span>
+            </button>
+            <button class="mini-house" type="button" data-house="24" aria-pressed="false" aria-label="Amelandstraat 24" style="left:73%;top:59%;width:18%;height:27%">
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,6 94,6 94,72 70,72 70,94 6,94"/></svg>
+              <span class="mini-house-num">24</span>
+            </button>
+            <div class="app-preview-legend" id="preview-legend"></div>
+          </div>
+          <div class="app-preview-sheet">
+            <span class="app-preview-grip" aria-hidden="true"></span>
+            <div class="app-preview-sheet-head">
+              <div>
+                <div class="app-preview-kicker">Energielabel</div>
+                <strong class="app-preview-address" id="preview-address">Amelandstraat 12</strong>
+                <div class="app-preview-meta" id="preview-facts">Bouwjaar 1968 · WOZ € 365.000</div>
+              </div>
+              <span class="mini-label" id="preview-label" data-tone="red">F</span>
+            </div>
+            <p class="mini-status" id="preview-status" data-tone="green"><span class="mini-dot"></span><span id="preview-status-text">Groen: Subsidie kansrijk</span></p>
+            <p class="mini-feedback" id="preview-feedback" role="status" aria-live="polite" hidden></p>
+            <div class="mini-actions">
+              <button class="mini-action primary" id="preview-woz" type="button">WOZ-waarde checken</button>
+              <button class="mini-action" id="preview-briggs" type="button">Open Briggs</button>
+            </div>
           </div>
         </aside>
       </section>
@@ -667,15 +740,16 @@
         <h2>Wat levert het team op?</h2>
         <p>Schuif het aantal lopers en zie wat twee extra afspraken per loper per maand doen.</p>
         <div class="roi-card">
-          <div class="roi-row"><label for="roi-reps">Aantal lopers</label><output id="roi-reps-value" for="roi-reps">18</output></div>
-          <input class="roi-range" id="roi-reps" type="range" min="5" max="75" step="1" value="18" aria-label="Aantal lopers">
+          <div class="roi-row"><label for="roi-reps">Aantal lopers</label><output id="roi-reps-value" for="roi-reps">15</output></div>
+          <input class="roi-range" id="roi-reps" type="range" min="5" max="75" step="1" value="15" aria-label="Aantal lopers" aria-valuetext="15 lopers">
+          <div class="roi-scale"><span>5</span><span>75</span></div>
           <div class="roi-stats">
             <div class="roi-stat"><span>Gemiddelde waarde per extra afspraak</span><strong>€ 150</strong></div>
-            <div class="roi-stat"><span>Extra afspraken per maand</span><strong id="roi-appointments">36</strong></div>
-            <div class="roi-stat"><span>Extra omzet per maand</span><strong id="roi-value">€ 5.400</strong></div>
+            <div class="roi-stat"><span>Extra afspraken per maand</span><strong id="roi-appointments">30</strong></div>
+            <div class="roi-stat"><span>Extra omzet per maand</span><strong id="roi-value">€ 4.500</strong></div>
             <div class="roi-stat"><span>Bijpassend pakket</span><strong id="roi-plan">€ 119 / mnd</strong></div>
           </div>
-          <p class="roi-line">Met 2 extra afspraken per loper per maand haalt je team <strong id="roi-times">45×</strong> het abonnement eruit. 14 dagen gratis testen, maandelijks opzegbaar.</p>
+          <p class="roi-line">Met 2 extra afspraken per loper per maand haalt je team <strong id="roi-times">38x</strong> het abonnement eruit. 14 dagen gratis testen, maandelijks opzegbaar.</p>
         </div>
       </section>
 
@@ -722,7 +796,6 @@
       </section>
     </main>
     <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming</footer>
-    <div class="landing-toast" id="landing-toast" role="status" aria-live="polite"></div>
   </div>
 
   <div class="auth-screen" id="auth-screen" hidden>
