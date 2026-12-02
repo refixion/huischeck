@@ -448,33 +448,66 @@
     .brand-mark { flex: 0 0 auto; width: 36px; height: 36px; border-radius: 10px; }
     .landing-login { min-height: 40px; padding: 0 16px; border: 1px solid var(--brand); border-radius: 20px; color: #fff; background: var(--brand); font-size: 13px; font-weight: 800; cursor: pointer; }
     .landing-main { width: min(1080px, 100%); margin: 0 auto; padding: 24px 18px 36px; }
-    .landing-kicker { margin: 0 0 10px; color: var(--brand); font-size: 11px; font-weight: 850; letter-spacing: .8px; text-transform: uppercase; }
-    .landing-hero h1 { max-width: 24ch; margin: 0 0 14px; color: var(--navy); font-size: clamp(27px, 6vw, 42px); font-weight: 900; line-height: 1.12; letter-spacing: -.5px; }
+    .landing-badge { display: inline-block; margin: 0 0 14px; padding: 6px 11px; border: 1px solid #cfe0f5; border-radius: 999px; color: #134e9e; background: #eaf2ff; font-size: 10px; font-weight: 850; letter-spacing: .6px; line-height: 1.4; text-transform: uppercase; }
+    .landing-hero h1 { max-width: 28ch; margin: 0 0 14px; color: var(--navy); font-size: clamp(27px, 6vw, 42px); font-weight: 900; line-height: 1.12; letter-spacing: -.5px; }
     .landing-lead { max-width: 64ch; margin: 0 0 20px; color: #4a5c70; font-size: 15px; line-height: 1.6; }
     .landing-hero { display: grid; gap: 20px; align-items: start; }
     @media (min-width: 900px) { .landing-hero { grid-template-columns: minmax(0, 1.15fr) minmax(280px, .85fr); gap: 36px; } }
-    .map-preview { padding: 14px; border: 1px solid var(--line); border-radius: 18px; background: #fff; box-shadow: 0 14px 34px rgba(16, 42, 71, .14); }
-    .map-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-    .map-preview-kicker { color: #33465c; font-size: 12.5px; font-weight: 850; }
-    .map-preview-mode { padding: 4px 9px; border-radius: 10px; color: #145ea8; background: #e8f2ff; font-size: 10px; font-weight: 850; white-space: nowrap; }
-    .map-preview-canvas { position: relative; height: 172px; overflow: hidden; border-radius: 12px; background: linear-gradient(#eef3f7, #e6eef4); }
-    .map-road { position: absolute; left: -10%; right: -10%; top: 74px; height: 18px; background: #dee7ee; box-shadow: inset 0 0 0 1px #d1dbe4; }
-    .map-road::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: repeating-linear-gradient(90deg, #fff 0 12px, transparent 12px 24px); }
-    .map-house { position: absolute; width: 46px; height: 34px; border-radius: 7px; box-shadow: 0 2px 6px rgba(16, 42, 71, .18); }
-    .map-house.green { top: 26px; left: 22px; background: #16a34a; }
-    .map-house.yellow { top: 26px; left: 92px; background: #eab308; }
-    .map-house.red { top: 26px; left: 162px; background: #dc2626; }
-    .map-house.small { width: 36px; height: 26px; }
-    .map-house.green.small { top: 104px; left: 44px; }
-    .map-house.gray { top: 104px; left: 112px; background: #94a3b8; }
-    .map-popup { margin-top: 10px; padding: 11px 12px; border: 1px solid #dbe6f0; border-radius: 12px; background: #fff; box-shadow: 0 8px 20px rgba(16, 42, 71, .1); }
-    .map-popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .map-popup-head strong { color: var(--navy); font-size: 13px; font-weight: 850; }
-    .map-popup-head .preview-label { width: 30px; height: 30px; border-radius: 8px; font-size: 15px; }
-    .preview-label { display: grid; place-items: center; border-radius: 9px; color: #882b1e; background: #ffd0c8; font-weight: 950; }
-    .preview-dot { flex: 0 0 auto; width: 11px; height: 11px; border-radius: 50%; background: #22a55b; }
-    .map-popup-facts { margin: 5px 0 7px; color: #5d6b7c; font-size: 11.5px; font-weight: 650; }
-    .map-popup-decision { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 9px; border-radius: 9px; color: #12663c; background: #e7f7ee; font-size: 12px; font-weight: 850; }
+    .street-preview { padding: 16px; border-radius: 20px; background: #0F172A; box-shadow: 0 18px 42px rgba(8, 20, 40, .32); }
+    .street-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+    .street-preview-kicker { color: #f8fafc; font-size: 12.5px; font-weight: 850; }
+    .street-preview-mode { padding: 4px 9px; border-radius: 10px; color: #93c5fd; background: rgba(147, 197, 253, .14); font-size: 10px; font-weight: 850; white-space: nowrap; }
+    .street-scene { position: relative; height: 168px; overflow: hidden; border-radius: 14px; background: linear-gradient(180deg, #111c31, #0b1425); }
+    .street-road { position: absolute; left: -4%; right: -4%; top: 104px; height: 18px; background: #1e293b; box-shadow: inset 0 0 0 1px #26364d; }
+    .street-road::after { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: repeating-linear-gradient(90deg, #64748b 0 12px, transparent 12px 24px); }
+    .street-house { position: absolute; top: 42px; display: grid; place-items: center; width: 58px; height: 60px; padding: 0; border: 2px solid rgba(255, 255, 255, .18); border-radius: 10px 10px 4px 4px; font-size: 13px; font-weight: 900; cursor: pointer; transition: transform .12s ease, box-shadow .15s ease; }
+    .street-house:active { transform: scale(.97); }
+    .street-house.green { left: 5%; color: #062d18; background: #16A34A; }
+    .street-house.yellow { left: 35%; color: #3b2b00; background: #EAB308; }
+    .street-house.red { left: 65%; color: #2b0805; background: #DC2626; }
+    .street-house.ghost { left: 85%; top: 56px; width: 40px; height: 46px; border-style: dashed; color: #94a3b8; background: #334155; cursor: default; }
+    .street-house.active { box-shadow: 0 0 0 3px #F8FAFC, 0 8px 18px rgba(0, 0, 0, .35); }
+    .street-card { margin-top: 12px; padding: 12px 13px; border: 1px solid rgba(148, 163, 184, .24); border-radius: 14px; background: rgba(148, 163, 184, .12); }
+    .street-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .street-card-head strong { color: #f8fafc; font-size: 13.5px; font-weight: 850; }
+    .street-label { display: grid; flex: 0 0 auto; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: #882b1e; background: #ffd0c8; font-size: 15px; font-weight: 950; }
+    .street-label[data-tone="orange"] { color: #8b4500; background: #ffe0b6; }
+    .street-label[data-tone="green"] { color: #075c2f; background: #c9f1d5; }
+    .street-facts { margin: 6px 0 8px; color: #94a3b8; font-size: 11.5px; font-weight: 650; }
+    .street-status { display: flex; align-items: center; gap: 7px; margin: 0 0 12px; font-size: 12px; font-weight: 850; }
+    .street-dot { flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%; }
+    .street-card[data-tone="green"] .street-status { color: #86efac; }
+    .street-card[data-tone="green"] .street-dot { background: #16A34A; }
+    .street-card[data-tone="yellow"] .street-status { color: #fde68a; }
+    .street-card[data-tone="yellow"] .street-dot { background: #EAB308; }
+    .street-card[data-tone="red"] .street-status { color: #fca5a5; }
+    .street-card[data-tone="red"] .street-dot { background: #DC2626; }
+    .street-woz { width: 100%; min-height: 46px; border: 0; border-radius: 11px; color: #0F172A; background: #F8FAFC; font-size: 12.5px; font-weight: 850; line-height: 1.25; cursor: pointer; }
+    .street-woz:active { background: #e2e8f0; }
+    .landing-toast { position: fixed; z-index: 1600; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom, 0px)); max-width: calc(100% - 32px); padding: 11px 16px; border-radius: 12px; color: #fff; background: #0F172A; box-shadow: 0 8px 22px rgba(8, 20, 40, .3); font-size: 12.5px; font-weight: 800; text-align: center; opacity: 0; transform: translate(-50%, 10px); pointer-events: none; transition: opacity .18s ease, transform .18s ease; }
+    .landing-toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+    .compare-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .compare-card.bad { border-color: #f2d4d0; background: #fff8f7; }
+    .compare-card.good { border-color: #bfe6cd; background: #f5fdf8; }
+    .compare-title { margin: 0 0 10px; font-size: 14px; font-weight: 900; }
+    .compare-card.bad .compare-title { color: #a1221b; }
+    .compare-card.good .compare-title { color: #12663c; }
+    .compare-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+    .compare-list li { display: flex; gap: 8px; color: #41556b; font-size: 12.5px; line-height: 1.45; }
+    .compare-list li::before { content: "✕"; flex: 0 0 auto; color: #c2410c; font-weight: 900; }
+    .compare-card.good .compare-list li::before { content: "✓"; color: #15803d; }
+    .roi-card { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+    .roi-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 4px; color: #26394f; font-size: 13px; font-weight: 800; }
+    .roi-row output { color: var(--brand); font-size: 17px; font-weight: 900; }
+    .roi-range { width: 100%; height: 36px; accent-color: var(--brand); }
+    .roi-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin-top: 10px; }
+    .roi-stat { padding: 12px; border-radius: 12px; background: var(--soft); }
+    .roi-stat span { display: block; color: #6b7a89; font-size: 10px; font-weight: 850; letter-spacing: .4px; text-transform: uppercase; }
+    .roi-stat strong { display: block; margin-top: 4px; color: var(--navy); font-size: 18px; font-weight: 900; }
+    .roi-line { margin: 12px 0 0; color: #41556b; font-size: 12.5px; font-weight: 750; line-height: 1.55; }
+    .roi-line strong, .roi-line output { color: #12663c; font-weight: 900; }
+    .founding-note { margin: 14px 0 0; padding: 12px 14px; border: 1px dashed #cbd6e1; border-radius: 12px; color: #41556b; background: #fff; font-size: 12px; font-weight: 750; line-height: 1.5; }
     .step-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
     .step-strip li { padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
     .step-num { display: grid; place-items: center; width: 24px; height: 24px; margin-bottom: 8px; border-radius: 50%; color: #fff; background: var(--brand); font-size: 12px; font-weight: 900; }
@@ -549,43 +582,49 @@
 <body>
   <div class="landing" id="landing-page">
     <header class="landing-nav">
-      <a class="landing-brand" href="https://gethuischeck.nl">
+      <div class="landing-brand">
         <svg class="brand-mark" viewBox="0 0 64 64" role="img" aria-label="HuisCheck"><rect width="64" height="64" rx="14" fill="#1D4ED8"/><path d="M32 11 11 28h5.5v23h31V28H53L32 11Z" fill="#fff"/><path d="M20 30h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#22c55e"/><path d="M20 33.8h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#84cc16"/><path d="M20 37.6h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#eab308"/><path d="M20 41.4h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#f97316"/><path d="M20 45.2h9l3.6 1.9-3.6 1.9h-9l3.2-1.9z" fill="#dc2626"/></svg>
         <span>HuisCheck</span>
-      </a>
+      </div>
       <button class="landing-login" id="landing-login" type="button">Inloggen</button>
     </header>
     <main class="landing-main">
       <section class="landing-hero">
         <div class="landing-hero-copy">
-          <p class="landing-kicker">Voor deur-aan-deur teams in isolatie en verduurzaming</p>
-          <h1>Stuur je team alleen naar huizen waar subsidie ligt</h1>
-          <p class="landing-lead">Combineer energielabels, 2024 WOZ-waarden en gemeentelijke subsidieregels op één live kaart naast Briggs &amp; Walkers. Minder dichte deuren, hogere conversie per wijk.</p>
+          <p class="landing-badge">Exclusief voor deur-aan-deur salesteams · beperkt aantal regio-plekken</p>
+          <h1>Stop met losse tabbladen op straat. Check energielabel, bouwjaar en WOZ in één tik.</h1>
+          <p class="landing-lead">Geen gedoe meer met postcode inkloppen op de ene site en straatnaam overtypen op de andere. HuisCheck toont direct bouwjaar, energielabel en gemeentelijke subsidieregels op één live kaart naast Briggs &amp; Walkers — inclusief 1-klik WOZ-check met het volledige adres direct op je klembord.</p>
           <div class="landing-actions">
-            <button class="landing-cta" id="landing-trial" type="button">Probeer 14 dagen gratis</button>
+            <button class="landing-cta" id="landing-trial" type="button">Vraag teamtoegang aan</button>
             <button class="landing-cta secondary" id="landing-login-hero" type="button">Inloggen</button>
           </div>
           <ul class="landing-points">
-            <li>Energielabel per woning, van A tot G, direct op de kaart</li>
-            <li>WOZ-waarde 2024 bij het adres</li>
-            <li>Subsidieregels van de gemeente als stoplicht</li>
-            <li>Past naast Briggs &amp; Walkers, zonder dubbele invoer</li>
+            <li>Bouwjaar, energielabel en WOZ per adres in één tik</li>
+            <li>Stoplicht per pand: groen, geel of rood volgens de gemeente</li>
+            <li>Adres met één tik op je klembord voor het WOZ-loket</li>
+            <li>Werkt naast Briggs &amp; Walkers, zonder dubbele invoer</li>
           </ul>
         </div>
-        <aside class="map-preview" aria-label="Voorbeeld van de kaart in HuisCheck">
-          <div class="map-preview-head"><span class="map-preview-kicker">Kerkstraat, Alkmaar</span><span class="map-preview-mode">Subsidie-stoplicht</span></div>
-          <div class="map-preview-canvas" role="img" aria-label="Drie panden in groen, geel en rood">
-            <span class="map-house green"></span>
-            <span class="map-house yellow"></span>
-            <span class="map-house red"></span>
-            <span class="map-road"></span>
-            <span class="map-house green small"></span>
-            <span class="map-house gray"></span>
+        <aside class="street-preview" aria-label="Interactief straatvoorbeeld met drie woningen">
+          <div class="street-preview-head">
+            <span class="street-preview-kicker">Kerkstraat, Alkmaar</span>
+            <span class="street-preview-mode">Live preview</span>
           </div>
-          <div class="map-popup">
-            <div class="map-popup-head"><strong>Kerkstraat 24, Alkmaar</strong><span class="preview-label">F</span></div>
-            <p class="map-popup-facts">Label F · WOZ € 385.000 · Bouwjaar 1968</p>
-            <p class="map-popup-decision"><span class="preview-dot"></span>Groen: Subsidie kansrijk</p>
+          <div class="street-scene" role="group" aria-label="Kies een woning in de straat">
+            <span class="street-road" aria-hidden="true"></span>
+            <span class="street-house ghost" aria-hidden="true">30</span>
+            <button class="street-house green active" type="button" data-house-key="kerkstraat-24" aria-pressed="true">24</button>
+            <button class="street-house yellow" type="button" data-house-key="kerkstraat-26" aria-pressed="false">26</button>
+            <button class="street-house red" type="button" data-house-key="kerkstraat-28" aria-pressed="false">28</button>
+          </div>
+          <div class="street-card" id="preview-card" data-tone="green">
+            <div class="street-card-head">
+              <strong id="preview-address">Kerkstraat 24, Alkmaar</strong>
+              <span class="street-label" id="preview-label" data-tone="red">F</span>
+            </div>
+            <p class="street-facts" id="preview-facts">Bouwjaar 1968 · WOZ € 385.000</p>
+            <p class="street-status"><span class="street-dot"></span><span id="preview-status-text">Groen: Subsidie kansrijk</span></p>
+            <button class="street-woz" id="preview-woz" type="button">Open WOZ-loket (adres gekopieerd)</button>
           </div>
         </aside>
       </section>
@@ -600,6 +639,47 @@
       </section>
 
       <section class="landing-section">
+        <h2>Zonder HuisCheck vs. Met HuisCheck</h2>
+        <p>Op straat telt elke minuut. Zo ziet dezelfde ronde eruit met en zonder HuisCheck.</p>
+        <div class="compare-grid">
+          <article class="compare-card bad">
+            <h3 class="compare-title">Zonder HuisCheck</h3>
+            <ul class="compare-list">
+              <li>Losse overheidssites openen op straat</li>
+              <li>Postcode invoeren voor EP-Online</li>
+              <li>Straatnaam opnieuw overtypen voor WOZ</li>
+              <li>Zelf subsidieregels gokken per gemeente</li>
+              <li>Tijd verliezen aan huizen met label A of B</li>
+            </ul>
+          </article>
+          <article class="compare-card good">
+            <h3 class="compare-title">Met HuisCheck</h3>
+            <ul class="compare-list">
+              <li>Eén live kaart naast Briggs &amp; Walkers</li>
+              <li>Direct bouwjaar, energielabel en stoplicht per pand</li>
+              <li>1 tik op de WOZ-knop en het adres staat op je klembord</li>
+            </ul>
+          </article>
+        </div>
+      </section>
+
+      <section class="landing-section" id="landing-roi">
+        <h2>Wat levert het team op?</h2>
+        <p>Schuif het aantal lopers en zie wat twee extra afspraken per loper per maand doen.</p>
+        <div class="roi-card">
+          <div class="roi-row"><label for="roi-reps">Aantal lopers</label><output id="roi-reps-value" for="roi-reps">18</output></div>
+          <input class="roi-range" id="roi-reps" type="range" min="5" max="75" step="1" value="18" aria-label="Aantal lopers">
+          <div class="roi-stats">
+            <div class="roi-stat"><span>Gemiddelde waarde per extra afspraak</span><strong>€ 150</strong></div>
+            <div class="roi-stat"><span>Extra afspraken per maand</span><strong id="roi-appointments">36</strong></div>
+            <div class="roi-stat"><span>Extra omzet per maand</span><strong id="roi-value">€ 5.400</strong></div>
+            <div class="roi-stat"><span>Bijpassend pakket</span><strong id="roi-plan">€ 119 / mnd</strong></div>
+          </div>
+          <p class="roi-line">Met 2 extra afspraken per loper per maand haalt je team <strong id="roi-times">45×</strong> het abonnement eruit. 14 dagen gratis testen, maandelijks opzegbaar.</p>
+        </div>
+      </section>
+
+      <section class="landing-section">
         <h2>Wat je team onderweg ziet</h2>
         <p>Een buitendienstmedewerker hoeft geen lijsten meer te vergelijken. De kaart zegt waar het werk zit.</p>
         <div class="feature-grid">
@@ -611,15 +691,15 @@
       </section>
 
       <section class="landing-section" id="landing-plans">
-        <h2>Team Pakketten</h2>
-        <p>Eén pakket per team. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen.</p>
+        <h2>Founding Partner pakketten</h2>
+        <p>Eén pakket per team, met plekken voor iedereen die actief is: lopers én managers. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen.</p>
         <div class="plan-grid">
           <article class="plan-card">
             <h3>Starter</h3>
             <p class="plan-seats">Tot 10 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 49 <span>/ maand</span> <span class="plan-old">Normaal € 99</span></p>
             <p class="plan-per-seat">€ 4,90 per gebruiker / mnd</p>
-            <button type="button" data-plan="Starter 10">Probeer 14 dagen gratis</button>
+            <button type="button" data-plan="Starter 10">Vraag teamtoegang aan</button>
           </article>
           <article class="plan-card featured">
             <span class="plan-badge">Meest gekozen</span>
@@ -627,20 +707,22 @@
             <p class="plan-seats">Tot 30 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 119 <span>/ maand</span> <span class="plan-old">Normaal € 239</span></p>
             <p class="plan-per-seat">€ 3,97 per gebruiker / mnd</p>
-            <button type="button" data-plan="Groei 30">Probeer 14 dagen gratis</button>
+            <button type="button" data-plan="Groei 30">Vraag teamtoegang aan</button>
           </article>
           <article class="plan-card">
             <h3>Scale</h3>
             <p class="plan-seats">Tot 75 actieve teamleden (incl. managers)</p>
             <p class="plan-price">€ 249 <span>/ maand</span> <span class="plan-old">Normaal € 499</span></p>
             <p class="plan-per-seat">€ 3,32 per gebruiker / mnd</p>
-            <button type="button" data-plan="Scale 75">Probeer 14 dagen gratis</button>
+            <button type="button" data-plan="Scale 75">Vraag teamtoegang aan</button>
           </article>
         </div>
         <p class="plan-roi">Eén extra afspraak per maand verdient het hele teamabonnement al terug. 14 dagen gratis testen, maandelijks opzegbaar.</p>
+        <p class="founding-note">Founding Partners leggen hun actietarief permanent vast: zolang je team actief is, blijft je maandprijs staan, ook na de introductieperiode.</p>
       </section>
     </main>
-    <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming · <a href="https://gethuischeck.nl">gethuischeck.nl</a></footer>
+    <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming</footer>
+    <div class="landing-toast" id="landing-toast" role="status" aria-live="polite"></div>
   </div>
 
   <div class="auth-screen" id="auth-screen" hidden>
@@ -757,8 +839,8 @@
       </div>
 
       <div class="map-modes" id="map-modes" role="tablist" aria-label="Kaartkleuren">
-        <button class="map-mode active" id="mode-label" type="button" role="tab" aria-selected="true">Energielabel</button>
-        <button class="map-mode" id="mode-stoplight" type="button" role="tab" aria-selected="false">Subsidie-stoplicht</button>
+        <button class="map-mode active" id="mode-label" type="button" role="tab" aria-selected="true" title="Energielabel (A–G)" aria-label="Energielabel (A tot G)">Energielabel</button>
+        <button class="map-mode" id="mode-stoplight" type="button" role="tab" aria-selected="false" title="Subsidie-stoplicht (groen, geel, rood)" aria-label="Subsidie-stoplicht (groen, geel, rood)">Subsidie-stoplicht</button>
       </div>
       <div class="map-float-row">
         <div class="map-legend" id="map-legend" hidden>
@@ -818,11 +900,11 @@
   <dialog id="trial-dialog" class="sheet-dialog" aria-labelledby="trial-dialog-title">
     <form class="sheet-form" id="trial-form">
       <header class="sheet-head">
-        <h2 id="trial-dialog-title">Probeer 14 dagen gratis</h2>
+        <h2 id="trial-dialog-title">Vraag teamtoegang aan</h2>
         <button class="dialog-close" id="close-trial" type="button" aria-label="Sluiten">×</button>
       </header>
       <div class="sheet-body">
-        <p class="dialog-description">Vraag een proefperiode aan. Een manager van HuisCheck neemt contact op, maakt je bedrijf aan en zet je team klaar.</p>
+        <p class="dialog-description">Vraag teamtoegang aan. We nemen binnen één werkdag contact op, maken je bedrijf aan en zetten je team klaar voor 14 dagen gratis testen.</p>
         <label class="field-label" for="trial-company">Bedrijfsnaam</label>
         <input id="trial-company" autocomplete="organization" placeholder="Bijv. Solisolatie B.V." required>
         <label class="field-label" for="trial-registration">KvK-nummer of website</label>

@@ -311,6 +311,124 @@
     }
   });
 
+  // Landingspagina: straatvoorbeeld met drie adressen, klembord en ROI-calculator.
+  const PREVIEW_HOUSES = {
+    'kerkstraat-24': {
+      address: 'Kerkstraat 24, Alkmaar',
+      clipboard: 'Kerkstraat 24, 1811 AB Alkmaar',
+      label: 'F',
+      labelTone: 'red',
+      facts: 'Bouwjaar 1968 · WOZ € 385.000',
+      status: 'Groen: Subsidie kansrijk',
+      statusTone: 'green'
+    },
+    'kerkstraat-26': {
+      address: 'Kerkstraat 26, Alkmaar',
+      clipboard: 'Kerkstraat 26, 1811 AB Alkmaar',
+      label: 'D',
+      labelTone: 'orange',
+      facts: 'Bouwjaar 1984 · WOZ € 410.000',
+      status: 'Geel: check 2 slechte bouwdelen',
+      statusTone: 'yellow'
+    },
+    'kerkstraat-28': {
+      address: 'Kerkstraat 28, Alkmaar',
+      clipboard: 'Kerkstraat 28, 1811 AB Alkmaar',
+      label: 'A',
+      labelTone: 'green',
+      facts: 'Bouwjaar 2019 · WOZ € 520.000',
+      status: 'Rood: WOZ boven € 477.000',
+      statusTone: 'red'
+    }
+  };
+  let previewHouseKey = 'kerkstraat-24';
+  const landingToast = $('landing-toast');
+  let landingToastTimer = null;
+
+  function showLandingToast(message) {
+    if (!landingToast) return;
+    landingToast.textContent = message;
+    landingToast.classList.add('show');
+    window.clearTimeout(landingToastTimer);
+    landingToastTimer = window.setTimeout(() => landingToast.classList.remove('show'), 2400);
+  }
+
+  function renderPreviewHouse(key) {
+    const house = PREVIEW_HOUSES[key];
+    if (!house) return;
+    previewHouseKey = key;
+    document.querySelectorAll('[data-house-key]').forEach((button) => {
+      const active = button.dataset.houseKey === key;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+    });
+    const card = $('preview-card');
+    if (card) card.dataset.tone = house.statusTone;
+    $('preview-address').textContent = house.address;
+    const label = $('preview-label');
+    label.textContent = house.label;
+    label.dataset.tone = house.labelTone;
+    $('preview-facts').textContent = house.facts;
+    $('preview-status-text').textContent = house.status;
+  }
+
+  document.querySelectorAll('[data-house-key]').forEach((button) => {
+    button.addEventListener('click', () => renderPreviewHouse(button.dataset.houseKey));
+  });
+  renderPreviewHouse(previewHouseKey);
+
+  async function copyLandingText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const copied = document.execCommand('copy');
+      area.remove();
+      return copied;
+    } catch (_) { return false; }
+  }
+
+  $('preview-woz').addEventListener('click', async () => {
+    const house = PREVIEW_HOUSES[previewHouseKey];
+    if (!house) return;
+    const copied = await copyLandingText(house.clipboard);
+    showLandingToast(copied
+      ? 'Volledig adres gekopieerd naar klembord!'
+      : 'Kopiëren lukte niet. Selecteer het adres handmatig.');
+  });
+
+  const ROI_PLANS = [
+    { name: 'Starter', seats: 10, price: 49 },
+    { name: 'Groei', seats: 30, price: 119 },
+    { name: 'Scale', seats: 75, price: 249 }
+  ];
+
+  function renderRoi() {
+    const input = $('roi-reps');
+    if (!input) return;
+    const reps = Number(input.value) || 0;
+    const plan = ROI_PLANS.find((entry) => reps <= entry.seats) || ROI_PLANS[ROI_PLANS.length - 1];
+    const appointments = reps * 2;
+    const value = appointments * 150;
+    $('roi-reps-value').textContent = String(reps);
+    $('roi-appointments').textContent = String(appointments);
+    $('roi-value').textContent = formatEuro(value);
+    $('roi-plan').textContent = formatEuro(plan.price) + ' / mnd';
+    $('roi-plan').title = plan.name + ': tot ' + plan.seats + ' actieve teamleden';
+    $('roi-times').textContent = Math.round(value / plan.price) + '×';
+  }
+
+  $('roi-reps').addEventListener('input', renderRoi);
+  renderRoi();
+
   $('user-badge').addEventListener('click', () => { $('user-menu').hidden = !$('user-menu').hidden; });
   document.addEventListener('click', (event) => {
     if (!event.target.closest('.user-menu-wrap')) $('user-menu').hidden = true;
