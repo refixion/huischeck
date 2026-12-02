@@ -311,43 +311,101 @@
     }
   });
 
-  // Landingspagina: interactieve app-preview op de Amelandstraat en de ROI-calculator.
+  // Landingspagina: interactieve app-preview met straatlookup en de ROI-calculator.
+  const PREVIEW_SLOTS = [
+    { left: '4%', top: '7%', width: '18%', height: '27%', points: '6,8 94,8 94,92 6,92' },
+    { left: '27%', top: '7%', width: '18%', height: '27%', points: '6,4 62,4 62,10 94,10 94,94 6,94' },
+    { left: '50%', top: '7%', width: '18%', height: '27%', points: '6,6 94,6 94,94 40,94 40,70 6,70' },
+    { left: '73%', top: '7%', width: '18%', height: '27%', points: '6,6 94,6 94,66 88,66 88,94 6,94' },
+    { left: '4%', top: '59%', width: '18%', height: '27%', points: '6,8 94,8 94,92 30,92 30,72 6,72' },
+    { left: '27%', top: '59%', width: '18%', height: '27%', points: '6,4 94,4 94,94 6,94' },
+    { left: '50%', top: '59%', width: '18%', height: '27%', points: '6,10 60,10 60,4 94,4 94,94 6,94' },
+    { left: '73%', top: '59%', width: '18%', height: '27%', points: '6,6 94,6 94,72 70,72 70,94 6,94' }
+  ];
   const PREVIEW_LABEL_COLORS = { A: '#16a34a', B: '#22c55e', C: '#eab308', D: '#f97316', E: '#dc2626', F: '#dc2626', G: '#dc2626' };
   const PREVIEW_LABEL_TONES = { A: 'green', B: 'green', C: 'yellow', D: 'orange', E: 'red', F: 'red', G: 'red' };
-  const PREVIEW_STATUS_COLORS = { green: '#16A34A', yellow: '#EAB308', red: '#DC2626' };
+  const PREVIEW_STATUS_COLORS = { green: '#16A34A', yellow: '#EAB308', red: '#DC2626', gray: '#94A3B8' };
   const PREVIEW_LEGENDS = {
-    label: [['#16a34a', 'A'], ['#22c55e', 'B'], ['#eab308', 'C'], ['#f97316', 'D'], ['#dc2626', 'E t/m G']],
-    stoplight: [['#16A34A', 'Kansrijk'], ['#EAB308', 'Check'], ['#DC2626', 'Niet kansrijk']]
+    label: [['#16a34a', 'A'], ['#22c55e', 'B'], ['#eab308', 'C'], ['#f97316', 'D'], ['#dc2626', 'E t/m G'], ['#9ca3af', 'Geen label']],
+    stoplight: [['#16A34A', 'Kansrijk'], ['#EAB308', 'Check'], ['#DC2626', 'Niet kansrijk'], ['#94A3B8', 'Geen regel']]
   };
-  const PREVIEW_POSTCODE = '1823 CD';
-  const PREVIEW_HOUSES = {
-    '10': { number: '10', label: 'E', year: 1954, woz: 352000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
-    '12': { number: '12', label: 'F', year: 1968, woz: 365000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
-    '14': { number: '14', label: 'D', year: 1986, woz: 410000, status: 'yellow', statusText: 'Geel: Check voorwaarden' },
-    '16': { number: '16', label: 'A', year: 2019, woz: 515000, status: 'red', statusText: 'Rood: Niet kansrijk' },
-    '18': { number: '18', label: 'C', year: 2004, woz: 462000, status: 'yellow', statusText: 'Geel: Check voorwaarden' },
-    '20': { number: '20', label: 'G', year: 1972, woz: 388000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
-    '22': { number: '22', label: 'B', year: 1991, woz: 498000, status: 'red', statusText: 'Rood: Niet kansrijk' },
-    '24': { number: '24', label: 'E', year: 1959, woz: 371000, status: 'green', statusText: 'Groen: Subsidie kansrijk' }
-  };
-  let previewHouseNumber = '12';
+  const PREVIEW_DEMO_STREET = { name: 'Amelandstraat', city: 'Alkmaar', postcode: '1823 CD' };
+  const PREVIEW_DEMO_HOUSES = [
+    { number: '10', label: 'E', year: 1954, woz: 352000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
+    { number: '12', label: 'F', year: 1968, woz: 365000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
+    { number: '14', label: 'D', year: 1986, woz: 410000, status: 'yellow', statusText: 'Geel: Check voorwaarden' },
+    { number: '16', label: 'A', year: 2019, woz: 515000, status: 'red', statusText: 'Rood: Niet kansrijk' },
+    { number: '18', label: 'C', year: 2004, woz: 462000, status: 'yellow', statusText: 'Geel: Check voorwaarden' },
+    { number: '20', label: 'G', year: 1972, woz: 388000, status: 'green', statusText: 'Groen: Subsidie kansrijk' },
+    { number: '22', label: 'B', year: 1991, woz: 498000, status: 'red', statusText: 'Rood: Niet kansrijk' },
+    { number: '24', label: 'E', year: 1959, woz: 371000, status: 'green', statusText: 'Groen: Subsidie kansrijk' }
+  ];
+  let previewStreet = { ...PREVIEW_DEMO_STREET };
+  let previewHouses = PREVIEW_DEMO_HOUSES.map((house) => ({ ...house, postcode: PREVIEW_DEMO_STREET.postcode, city: PREVIEW_DEMO_STREET.city }));
+  let previewIndex = 1;
   let previewMode = 'label';
   let previewFeedbackTimer = null;
+  let previewCopyTimer = null;
+
+  function escapePreviewText(value) {
+    return String(value === null || value === undefined ? '' : value).replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[character]));
+  }
+
+  function previewStatusForLabel(label) {
+    const grade = String(label || '').trim().toUpperCase();
+    if (/^[EFG]$/.test(grade)) return { status: 'green', text: 'Groen: Subsidie kansrijk' };
+    if (/^[CD]$/.test(grade)) return { status: 'yellow', text: 'Geel: Check voorwaarden' };
+    if (/^A(\+{1,4})?$/.test(grade) || grade === 'B') return { status: 'red', text: 'Rood: Niet kansrijk' };
+    return { status: 'gray', text: 'Nog geen label bekend' };
+  }
+
+  function previewNumberText(house) {
+    return [house.number, house.letter, house.addition]
+      .filter((part) => String(part || '').trim()).join(' ');
+  }
+
+  function previewAddress(house) {
+    return [previewStreet.name, previewNumberText(house)].filter(Boolean).join(' ');
+  }
+
+  function previewFullAddress(house) {
+    const place = [house.postcode || previewStreet.postcode, house.city || previewStreet.city]
+      .filter(Boolean).join(' ');
+    return [previewAddress(house), place].filter(Boolean).join(', ');
+  }
 
   function previewHouseColor(house) {
-    if (previewMode === 'stoplight') return PREVIEW_STATUS_COLORS[house.status] || '#94A3B8';
+    if (previewMode === 'stoplight') return PREVIEW_STATUS_COLORS[house.status] || PREVIEW_STATUS_COLORS.gray;
     return PREVIEW_LABEL_COLORS[house.label] || '#9ca3af';
   }
 
   function renderPreviewHouses() {
-    document.querySelectorAll('[data-house]').forEach((button) => {
-      const house = PREVIEW_HOUSES[button.dataset.house];
-      if (!house) return;
+    const container = $('preview-houses');
+    if (!container) return;
+    container.replaceChildren();
+    previewHouses.slice(0, PREVIEW_SLOTS.length).forEach((house, index) => {
+      const slot = PREVIEW_SLOTS[index];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'mini-house' + (index === previewIndex ? ' active' : '');
+      button.dataset.index = String(index);
+      button.setAttribute('aria-pressed', String(index === previewIndex));
+      button.setAttribute('aria-label', previewAddress(house));
+      button.style.left = slot.left;
+      button.style.top = slot.top;
+      button.style.width = slot.width;
+      button.style.height = slot.height;
       button.style.setProperty('--house', previewHouseColor(house));
-      const active = house.number === previewHouseNumber;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', String(active));
+      button.innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="'
+        + slot.points + '"></polygon></svg><span class="mini-house-num">'
+        + escapePreviewText(house.number) + '</span>';
+      button.addEventListener('click', () => selectPreviewHouse(index));
+      container.appendChild(button);
     });
+    $('preview-prev').disabled = previewIndex <= 0;
+    $('preview-next').disabled = previewIndex >= previewHouses.length - 1;
   }
 
   function renderPreviewLegend() {
@@ -366,15 +424,19 @@
   }
 
   function renderPreviewSheet() {
-    const house = PREVIEW_HOUSES[previewHouseNumber];
+    const house = previewHouses[previewIndex];
     if (!house) return;
-    $('preview-address').textContent = 'Amelandstraat ' + house.number;
-    $('preview-facts').textContent = 'Bouwjaar ' + house.year + ' · WOZ ' + formatEuro(house.woz);
+    $('preview-street').textContent = [previewStreet.name, previewStreet.city].filter(Boolean).join(' · ');
+    $('preview-address').textContent = previewAddress(house);
+    const year = house.year ? 'Bouwjaar ' + house.year : 'Bouwjaar onbekend';
+    const woz = Number(house.woz) > 0 ? formatEuro(house.woz) : 'Beschikbaar na activatie';
+    $('preview-facts').textContent = year + ' · WOZ ' + woz;
     const label = $('preview-label');
-    label.textContent = house.label;
-    label.dataset.tone = PREVIEW_LABEL_TONES[house.label] || 'red';
-    $('preview-status').dataset.tone = house.status;
-    $('preview-status-text').textContent = house.statusText;
+    label.textContent = house.label || '?';
+    label.dataset.tone = PREVIEW_LABEL_TONES[house.label] || 'gray';
+    $('preview-status').dataset.tone = house.status || 'gray';
+    $('preview-status-text').textContent = house.statusText || 'Geen gemeenteregel';
+    $('preview-copy-label').textContent = 'Kopieer adres';
   }
 
   function showPreviewFeedback(message, isError) {
@@ -387,9 +449,9 @@
     previewFeedbackTimer = window.setTimeout(() => { feedback.hidden = true; }, 3200);
   }
 
-  function selectPreviewHouse(number) {
-    if (!PREVIEW_HOUSES[number]) return;
-    previewHouseNumber = number;
+  function selectPreviewHouse(index) {
+    if (!Number.isInteger(index) || index < 0 || index >= previewHouses.length) return;
+    previewIndex = index;
     renderPreviewHouses();
     renderPreviewSheet();
   }
@@ -405,11 +467,10 @@
     renderPreviewLegend();
   }
 
-  document.querySelectorAll('[data-house]').forEach((button) => {
-    button.addEventListener('click', () => selectPreviewHouse(button.dataset.house));
-  });
   $('preview-mode-label').addEventListener('click', () => setPreviewMode('label'));
   $('preview-mode-stoplight').addEventListener('click', () => setPreviewMode('stoplight'));
+  $('preview-prev').addEventListener('click', () => selectPreviewHouse(previewIndex - 1));
+  $('preview-next').addEventListener('click', () => selectPreviewHouse(previewIndex + 1));
 
   async function copyLandingText(text) {
     try {
@@ -431,21 +492,89 @@
   }
 
   $('preview-woz').addEventListener('click', async () => {
-    const house = PREVIEW_HOUSES[previewHouseNumber];
+    const house = previewHouses[previewIndex];
     if (!house) return;
-    const copied = await copyLandingText('Amelandstraat ' + house.number + ', ' + PREVIEW_POSTCODE + ' Alkmaar');
+    const copied = await copyLandingText(previewFullAddress(house));
     showPreviewFeedback(
       copied ? 'Adres gekopieerd voor WOZ-loket!' : 'Kopiëren lukte niet. Selecteer het adres handmatig.',
       !copied
     );
   });
 
-  $('preview-briggs').addEventListener('click', () => {
-    showPreviewFeedback('Klaar voor Briggs & Walkers');
+  $('preview-copy').addEventListener('click', async () => {
+    const house = previewHouses[previewIndex];
+    if (!house) return;
+    const copied = await copyLandingText(previewFullAddress(house));
+    const label = $('preview-copy-label');
+    label.textContent = 'Gekopieerd ✓';
+    window.clearTimeout(previewCopyTimer);
+    previewCopyTimer = window.setTimeout(() => { label.textContent = 'Kopieer adres'; }, 1800);
+    showPreviewFeedback(
+      copied ? 'Adres gekopieerd naar klembord' : 'Kopiëren lukte niet. Selecteer het adres handmatig.',
+      !copied
+    );
+  });
+
+  // Test je eigen straat: echte adressen en labels via de server, WOZ pas na activatie.
+  $('preview-search').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = $('preview-search-status');
+    const postcode = $('preview-postcode').value.replace(/\s+/g, '').toUpperCase();
+    const number = $('preview-housenumber').value.trim();
+    status.classList.remove('is-error');
+    if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !/^\d{1,5}$/.test(number)) {
+      status.textContent = 'Vul een postcode als 1823 CD en een huisnummer in.';
+      status.classList.add('is-error');
+      return;
+    }
+    status.textContent = 'Straat ophalen…';
+    try {
+      const response = await fetch('/api/public/street?postcode=' + encodeURIComponent(postcode)
+        + '&huisnummer=' + encodeURIComponent(number), { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !Array.isArray(data.houses) || !data.houses.length) {
+        status.textContent = data.error || 'Deze straat kon niet worden opgehaald.';
+        status.classList.add('is-error');
+        return;
+      }
+      previewStreet = {
+        name: String(data.street?.name || 'Jouw straat'),
+        city: String(data.street?.city || ''),
+        postcode: String(data.street?.postcode || postcode.slice(0, 4) + ' ' + postcode.slice(4))
+      };
+      previewHouses = data.houses.map((house) => {
+        const label = house.label ? String(house.label).toUpperCase() : '';
+        const derived = previewStatusForLabel(label);
+        return {
+          number: String(house.number || ''),
+          letter: String(house.letter || ''),
+          addition: String(house.addition || ''),
+          postcode: String(house.postcode || previewStreet.postcode),
+          city: String(house.city || previewStreet.city),
+          label,
+          year: Number(house.year) || null,
+          woz: null,
+          status: derived.status,
+          statusText: derived.text
+        };
+      });
+      const found = previewHouses.findIndex((house) => String(house.number) === number);
+      previewIndex = found >= 0 ? found : 0;
+      renderPreviewHouses();
+      renderPreviewSheet();
+      status.textContent = previewHouses.length + ' woningen in ' + previewStreet.name
+        + ' geladen · exacte WOZ na activatie.';
+      status.classList.remove('is-error');
+    } catch (_) {
+      status.textContent = 'Straat ophalen lukt nu niet. Probeer het later opnieuw.';
+      status.classList.add('is-error');
+    }
   });
 
   setPreviewMode(previewMode);
+  renderPreviewHouses();
   renderPreviewSheet();
+  renderPreviewLegend();
 
   function roiPlanFor(reps) {
     if (reps <= 10) return { name: 'Starter', seats: 10, price: 49 };

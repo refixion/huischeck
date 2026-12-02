@@ -172,7 +172,7 @@
     .action-woz { color: #fff; background: var(--brand); box-shadow: 0 4px 12px rgba(20, 105, 210, .22); }
     .action-copy { color: #26445f; background: var(--soft); border: 1px solid var(--line); }
     .action-button:active { transform: scale(.985); }
-    .action-button:disabled { opacity: .42; cursor: default; box-shadow: none; }
+    .action-button:disabled { opacity: .5; cursor: default; box-shadow: none; pointer-events: none; }
 
     .history { flex: 0 0 auto; margin-top: 10px; border-top: 1px solid #eef2f6; }
     .history summary { display: flex; align-items: center; min-height: 34px; color: #5a6c7f; font-size: 12px; font-weight: 750; cursor: pointer; list-style: none; }
@@ -245,6 +245,23 @@
     .traffic-status { display: flex; align-items: center; min-height: 22px; margin-top: 6px; color: #2b3e52; font-size: 11.5px; font-weight: 800; line-height: 1.25; }
     .traffic-status .traffic-dot { flex: 0 0 auto; margin-right: 7px; }
     .traffic-dot-button { display: inline-flex; align-items: center; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
+
+    /* Alleen kansrijk-filter, deurstatus en praatpunt in de detailkaart */
+    .map-mode-tabs { display: flex; gap: 3px; }
+    .map-mode.filter { color: #14532d; }
+    .map-mode.filter.active { color: #fff; background: #15803d; }
+    .pitch-line { margin: 8px 0 0; padding: 7px 9px; border-radius: 9px; color: #1c3d5a; background: #eef5ff; font-size: 11.5px; font-weight: 750; line-height: 1.4; }
+    .door-status { margin-top: 10px; }
+    .door-status-title { display: block; margin-bottom: 5px; color: #6d7c8c; font-size: 10px; font-weight: 850; letter-spacing: .5px; text-transform: uppercase; }
+    .door-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+    .door-pill { min-height: 32px; padding: 0 11px; border: 1px solid #dbe3ec; border-radius: 16px; color: #42566d; background: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
+    .door-pill.active { color: #fff; border-color: transparent; background: #15803d; }
+    .door-pill[data-door="niet-thuis"].active { background: #b45309; }
+    .door-pill[data-door="geen-interesse"].active { background: #b91c1c; }
+    .status-badge-wrap { border: 0 !important; background: transparent !important; }
+    .status-badge { display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; color: #fff; background: #15803d; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); font-size: 10px; font-weight: 900; line-height: 1; }
+    .status-badge.niet-thuis { background: #b45309; }
+    .status-badge.geen-interesse { background: #b91c1c; }
 
     .auth-screen { position: fixed; z-index: 2000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(150deg, #0e2d54, #1469d2); }
     .auth-card { width: min(420px, 100%); padding: 26px 24px; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(4, 20, 40, .35); }
@@ -488,6 +505,8 @@
     .mini-status[data-tone="green"] { color: #0d6330; background: #dcf5e4; }
     .mini-status[data-tone="yellow"] { color: #7a5100; background: #fff3cd; }
     .mini-status[data-tone="red"] { color: #8a1c1c; background: #ffe3e3; }
+    .mini-status[data-tone="gray"] { color: #4b6073; background: #edf2f7; }
+    .mini-label[data-tone="gray"] { color: #465569; background: #e9eef3; }
     .mini-dot { flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
     .mini-feedback { margin: 9px 0 0; padding: 6px 9px; border-radius: 8px; color: #12663c; background: #e7f7ee; font-size: 10.5px; font-weight: 800; line-height: 1.35; }
     .mini-feedback.is-error { color: #8a1c1c; background: #ffe9e9; }
@@ -495,6 +514,28 @@
     .mini-action { min-height: 40px; padding: 0 8px; border: 1px solid #e7edf4; border-radius: 10px; color: #26445f; background: #f4f7fb; font-size: 10.5px; font-weight: 850; line-height: 1.2; cursor: pointer; }
     .mini-action.primary { border-color: transparent; color: #fff; background: #1469d2; }
     .mini-action:active { transform: scale(.985); }
+    .app-preview-search { padding: 10px 11px; border-bottom: 1px solid #eef2f6; background: #f8fbfe; }
+    .app-preview-search-label { display: block; margin-bottom: 6px; color: #33465c; font-size: 10px; font-weight: 850; letter-spacing: .4px; text-transform: uppercase; }
+    .app-preview-search-row { display: flex; gap: 6px; }
+    .app-preview-search input { min-width: 0; flex: 1 1 auto; min-height: 38px; padding: 0 9px; border: 1px solid #cbd6e1; border-radius: 9px; color: var(--ink); background: #fff; font-size: 16px; }
+    #preview-postcode { flex: 1 1 auto; max-width: 118px; text-transform: uppercase; }
+    #preview-housenumber { flex: 0 1 70px; max-width: 70px; }
+    .app-preview-search button { flex: 0 0 auto; min-height: 38px; padding: 0 12px; border: 0; border-radius: 9px; color: #fff; background: #1469d2; font-size: 12px; font-weight: 850; cursor: pointer; }
+    .app-preview-search-status { margin: 6px 0 0; color: #6d7c8c; font-size: 10.5px; font-weight: 700; line-height: 1.35; }
+    .app-preview-search-status.is-error { color: #a1221b; }
+    .app-preview-search-status:empty { display: none; }
+    .preview-houses { position: absolute; inset: 0; }
+    .app-preview-sheet-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .app-preview-arrows { display: flex; gap: 4px; }
+    .app-preview-arrows button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid #e7edf4; border-radius: 8px; color: #26445f; background: #f4f7fb; font-size: 15px; font-weight: 900; line-height: 1; cursor: pointer; }
+    .app-preview-arrows button:disabled { opacity: .38; cursor: default; }
+    .faq { display: grid; gap: 8px; }
+    .faq-item { border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+    .faq-item summary { display: flex; align-items: center; gap: 10px; padding: 13px 14px; color: var(--navy); font-size: 13.5px; font-weight: 850; cursor: pointer; list-style: none; }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after { content: "+"; margin-left: auto; color: #7b8896; font-size: 18px; font-weight: 800; line-height: 1; }
+    .faq-item[open] summary::after { content: "–"; }
+    .faq-item p { margin: 0; padding: 0 14px 14px; color: #52657a; font-size: 12.5px; line-height: 1.6; }
     .compare-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
     .compare-card { padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
     .compare-card.bad { border-color: #f2d4d0; background: #fff8f7; }
@@ -632,6 +673,15 @@
               <button class="app-preview-mode" id="preview-mode-stoplight" type="button" role="tab" aria-selected="false">Subsidie-stoplicht</button>
             </div>
           </div>
+          <form class="app-preview-search" id="preview-search">
+            <label class="app-preview-search-label" for="preview-postcode">Test je eigen straat</label>
+            <div class="app-preview-search-row">
+              <input id="preview-postcode" name="postcode" placeholder="Postcode" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="7" enterkeyhint="next">
+              <input id="preview-housenumber" name="huisnummer" placeholder="Nr." autocomplete="off" inputmode="numeric" maxlength="6" enterkeyhint="search" aria-label="Huisnummer">
+              <button type="submit">Bekijk</button>
+            </div>
+            <p class="app-preview-search-status" id="preview-search-status" role="status" aria-live="polite"></p>
+          </form>
           <div class="app-preview-map">
             <svg class="app-preview-streets" viewBox="0 0 360 208" preserveAspectRatio="none" aria-hidden="true">
               <rect width="360" height="208" fill="#e9eef2"/>
@@ -648,6 +698,7 @@
               <circle cx="60" cy="186" r="6" fill="#cfe0cf"/>
               <circle cx="316" cy="188" r="6" fill="#cfe0cf"/>
             </svg>
+            <div class="preview-houses" id="preview-houses">
             <button class="mini-house" type="button" data-house="10" aria-pressed="false" aria-label="Amelandstraat 10" style="left:4%;top:7%;width:18%;height:27%">
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,8 94,8 94,92 6,92"/></svg>
               <span class="mini-house-num">10</span>
@@ -680,23 +731,30 @@
               <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="6,6 94,6 94,72 70,72 70,94 6,94"/></svg>
               <span class="mini-house-num">24</span>
             </button>
+            </div>
             <div class="app-preview-legend" id="preview-legend"></div>
           </div>
           <div class="app-preview-sheet">
             <span class="app-preview-grip" aria-hidden="true"></span>
             <div class="app-preview-sheet-head">
               <div>
-                <div class="app-preview-kicker">Energielabel</div>
+                <div class="app-preview-kicker" id="preview-street">Amelandstraat</div>
                 <strong class="app-preview-address" id="preview-address">Amelandstraat 12</strong>
                 <div class="app-preview-meta" id="preview-facts">Bouwjaar 1968 · WOZ € 365.000</div>
               </div>
-              <span class="mini-label" id="preview-label" data-tone="red">F</span>
+              <div class="app-preview-sheet-side">
+                <span class="mini-label" id="preview-label" data-tone="red">F</span>
+                <div class="app-preview-arrows">
+                  <button type="button" id="preview-prev" aria-label="Vorig huis in de straat" title="Vorig huis">‹</button>
+                  <button type="button" id="preview-next" aria-label="Volgend huis in de straat" title="Volgend huis">›</button>
+                </div>
+              </div>
             </div>
             <p class="mini-status" id="preview-status" data-tone="green"><span class="mini-dot"></span><span id="preview-status-text">Groen: Subsidie kansrijk</span></p>
             <p class="mini-feedback" id="preview-feedback" role="status" aria-live="polite" hidden></p>
             <div class="mini-actions">
               <button class="mini-action primary" id="preview-woz" type="button">WOZ-waarde checken</button>
-              <button class="mini-action" id="preview-briggs" type="button">Open Briggs</button>
+              <button class="mini-action" id="preview-copy" type="button"><span id="preview-copy-label">Kopieer adres</span></button>
             </div>
           </div>
         </aside>
@@ -764,6 +822,16 @@
         </div>
       </section>
 
+      <section class="landing-section" id="landing-workflow">
+        <h2>Naast Briggs &amp; Walkers, niet in plaats van</h2>
+        <p>Je team houdt dezelfde route en dezelfde administratie. HuisCheck is de snelle voorfilter op straat: eerst kijken of het pand kansrijk is, dan pas de deur in en de lead in Briggs &amp; Walkers. Zo verdwijnt dubbel invoeren en lopen je lopers geen straten meer door waar niets te halen valt.</p>
+        <ol class="step-strip">
+          <li><span class="step-num">1</span><strong>Check subsidie en label op straat</strong><p>Groen, geel of rood per pand op basis van de gemeenteregels en de WOZ-grens.</p></li>
+          <li><span class="step-num">2</span><strong>Kopieer het adres met één tik</strong><p>Geen postcode of straatnaam overtypen; het volledige adres staat op het klembord.</p></li>
+          <li><span class="step-num">3</span><strong>Log de gekwalificeerde lead in Briggs &amp; Walkers</strong><p>Alleen de huizen die je echt hebt gesproken gaan door naar jullie eigen CRM.</p></li>
+        </ol>
+      </section>
+
       <section class="landing-section" id="landing-plans">
         <h2>Founding Partner pakketten</h2>
         <p>Eén pakket per team, met plekken voor iedereen die actief is: lopers én managers. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen.</p>
@@ -793,6 +861,28 @@
         </div>
         <p class="plan-roi">Eén extra afspraak per maand verdient het hele teamabonnement al terug. 14 dagen gratis testen, maandelijks opzegbaar.</p>
         <p class="founding-note">Founding Partners leggen hun actietarief permanent vast: zolang je team actief is, blijft je maandprijs staan, ook na de introductieperiode.</p>
+      </section>
+
+      <section class="landing-section" id="landing-faq">
+        <h2>Veelgestelde vragen voor managers</h2>
+        <div class="faq">
+          <details class="faq-item">
+            <summary>Werkt dit op elke telefoon zonder app-installatie?</summary>
+            <p>Ja. HuisCheck opent direct als snelle web-app in Safari op de iPhone en in Chrome op Android. Je team logt in en gaat de straat op; op het beginscherm zetten kan, maar is niet nodig.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Kunnen we onze eigen gemeenteregels en WOZ-grenzen instellen?</summary>
+            <p>Ja. De manager stelt per gemeente de WOZ-grens, de groene, gele en rode energielabels en eventuele maatwerkvoorwaarden zelf in. Wat je instelt, ziet het team meteen als stoplicht op de kaart.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Wat als een verkoper stopt en er een nieuwe begint?</summary>
+            <p>Je wisselt kosteloos van teamlid binnen je gekozen pakket. Zet de vertrekkende verkoper op inactief, maak de nieuwe aan en de teller blijft gelijk.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Hoe snel kan ons team starten?</summary>
+            <p>Binnen 24 uur staat jullie bedrijfsomgeving klaar, inclusief de startgemeenten met bijbehorende regels. Daarna kunnen de lopers dezelfde dag nog inloggen met hun eigen code.</p>
+          </details>
+        </div>
       </section>
     </main>
     <footer class="landing-foot">HuisCheck · energielabels, WOZ en gemeenteregels voor deur-aan-deur verduurzaming</footer>
@@ -911,9 +1001,12 @@
         <div class="suggestions" id="suggestions" role="listbox" aria-label="Adres suggesties"></div>
       </div>
 
-      <div class="map-modes" id="map-modes" role="tablist" aria-label="Kaartkleuren">
-        <button class="map-mode active" id="mode-label" type="button" role="tab" aria-selected="true" title="Energielabel (A–G)" aria-label="Energielabel (A tot G)">Energielabel</button>
-        <button class="map-mode" id="mode-stoplight" type="button" role="tab" aria-selected="false" title="Subsidie-stoplicht (groen, geel, rood)" aria-label="Subsidie-stoplicht (groen, geel, rood)">Subsidie-stoplicht</button>
+      <div class="map-modes" id="map-modes">
+        <div class="map-mode-tabs" role="tablist" aria-label="Kaartkleuren">
+          <button class="map-mode active" id="mode-label" type="button" role="tab" aria-selected="true" title="Energielabel (A–G)" aria-label="Energielabel (A tot G)">Energielabel</button>
+          <button class="map-mode" id="mode-stoplight" type="button" role="tab" aria-selected="false" title="Subsidie-stoplicht (groen, geel, rood)" aria-label="Subsidie-stoplicht (groen, geel, rood)">Subsidie-stoplicht</button>
+        </div>
+        <button class="map-mode filter" id="mode-focus" type="button" aria-pressed="false" title="Alleen kansrijke woningen">Alleen kansrijk</button>
       </div>
       <div class="map-float-row">
         <div class="map-legend" id="map-legend" hidden>
@@ -953,6 +1046,7 @@
               <div class="meta-kicker-row"><div class="meta-kicker">Energielabel</div><div class="woz-slot" id="woz-slot" hidden aria-live="polite"><span class="woz-main" id="woz-main"></span><span class="woz-latest" id="woz-latest"></span></div></div>
               <div class="meta-location" id="meta-location">Zoek of tik op een woning</div>
               <div class="meta-year" id="meta-year">Bouwjaar wordt getoond als het bekend is</div>
+              <p class="pitch-line" id="pitch-line" hidden></p>
               <div class="insight-badges" id="insight-badges" aria-live="polite"></div>
               <div class="traffic-status" id="traffic-status" hidden><button class="traffic-dot-button" id="traffic-button" type="button"><span class="traffic-dot dot-gray" id="traffic-dot"></span><span id="traffic-text"></span></button></div>
             </div>
@@ -960,7 +1054,15 @@
           <div class="empty-state" id="empty-state">Zoek een adres of tik op een gekleurd BAG-pand op de kaart.</div>
           <div class="action-buttons">
             <button class="action-button action-woz" id="woz-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>WOZ-waarde checken</button>
-            <button class="action-button action-copy" id="copy-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg>Open Briggs</button>
+            <button class="action-button action-copy" id="copy-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg><span id="copy-label">Kopieer adres</span></button>
+          </div>
+          <div class="door-status" id="door-status" hidden>
+            <span class="door-status-title">Deurstatus</span>
+            <div class="door-pills" role="group" aria-label="Deurstatus van deze woning">
+              <button class="door-pill" type="button" data-door="niet-thuis" aria-pressed="false">Niet thuis</button>
+              <button class="door-pill" type="button" data-door="geen-interesse" aria-pressed="false">Geen interesse</button>
+              <button class="door-pill" type="button" data-door="afspraak" aria-pressed="false">Afspraak</button>
+            </div>
           </div>
           <details class="history" id="history-details"><summary>Recent bekeken <span id="history-count">(0/10)</span></summary><div class="history-list" id="history-list"></div></details>
         </div>

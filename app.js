@@ -13,6 +13,14 @@
   const MODE_NAMES = { 2: 'Energielabel', 3: 'Subsidie-stoplicht' };
   let serverRules = [];
   let sessionUser = null;
+  const DOOR_STATUS_KEY = 'huischeck-door-status-v1';
+  const DOOR_STATUS_META = {
+    'niet-thuis': { label: 'Niet thuis', glyph: '•' },
+    'geen-interesse': { label: 'Geen interesse', glyph: '✕' },
+    'afspraak': { label: 'Afspraak', glyph: '✓' }
+  };
+  let onlyQualifying = false;
+  let copyResetTimer = null;
 
   // Eén actief apparaat: een 401 stuurt de gebruiker terug naar het inlogscherm.
   function noteAuthStatus(response) {
@@ -142,6 +150,9 @@
   const epKeyInput = document.getElementById('ep-key');
   const wozButton = document.getElementById('woz-button');
   const copyButton = document.getElementById('copy-button');
+  const copyLabel = document.getElementById('copy-label');
+  const pitchLine = document.getElementById('pitch-line');
+  const doorStatusBlock = document.getElementById('door-status');
   const prevButton = document.getElementById('prev-house');
   const nextButton = document.getElementById('next-house');
   const legend = document.getElementById('map-legend');
@@ -308,6 +319,8 @@
     updateYear(house.buildingYear);
     wozButton.disabled = !(house.city && house.postcode && house.street && house.number);
     copyButton.disabled = false;
+    copyLabel.textContent = 'Kopieer adres';
+    window.clearTimeout(copyResetTimer);
     if (options.marker && Number.isFinite(house.lat) && Number.isFinite(house.lng)) {
       const point = [house.lat, house.lng];
       if (addressMarker) addressMarker.setLatLng(point);
@@ -323,6 +336,8 @@
     wozData = null;
     rentalHint = null;
     renderInsights();
+    renderPitch();
+    renderDoorStatus();
     loadEnergyLabel(house);
     loadWozValue(house);
     loadRentalHint(house);
@@ -516,6 +531,8 @@
     neighbourKey = '';
     neighbourList = [];
     renderInsights();
+    renderPitch();
+    renderDoorStatus();
     clearWozSlot();
     neighbourIndex = -1;
     updateNavButtons();
@@ -1035,17 +1052,23 @@
   }
 
   copyButton.addEventListener('click', async () => {
-    if (!selectedHouse) return;
+    if (!selectedHouse || copyButton.disabled) return;
     const address = fullAddress(selectedHouse);
     const copied = await copyText(address);
-    // Geen briggs:// meer openen: iOS Safari meldt dan dat het adres ongeldig is.
-    showToast(copied ? 'Adres gekopieerd! Plak dit in de Briggs-app.' : 'Kopiëren lukte niet. Typ het adres over in Briggs.');
+    if (!copied) {
+      showToast('Kopiëren lukte niet. Selecteer het adres handmatig.');
+      return;
+    }
+    copyLabel.textContent = 'Gekopieerd ✓';
+    window.clearTimeout(copyResetTimer);
+    copyResetTimer = window.setTimeout(() => { copyLabel.textContent = 'Kopieer adres'; }, 1800);
+    showToast('Adres gekopieerd naar klembord');
   });
   wozButton.addEventListener('click', async () => {
     if (!selectedHouse || wozButton.disabled) return;
     const address = fullAddress(selectedHouse);
     const copied = await copyText(address);
-    showToast(copied ? 'Adres gekopieerd! Plak in WOZ-loket' : 'Kopiëren lukte niet. Typ het adres over in het loket.');
+    showToast(copied ? 'Adres gekopieerd — WOZ-loket opent' : 'Kopiëren lukte niet. Typ het adres over in het loket.');
     window.open(WOZ_URL, '_blank', 'noopener,noreferrer');
   });
   prevButton.addEventListener('click', () => goToNeighbour(-1));
@@ -1305,6 +1328,7 @@
 
   function renderInsights() {
     insightBadges.replaceChildren();
+    renderPitch();
     const traffic = document.getElementById('traffic-status');
     const dot = document.getElementById('traffic-dot');
     const text = document.getElementById('traffic-text');
@@ -1427,13 +1451,17 @@
     }
   }
 
-  function styleForFeature(feature) {
-    if (heatMode === MODE_STOPLIGHT) return stoplightStyleForFeature(feature);
-    const base = { fillColor: '#9ca3af', fillOpacity: 0.72, color: '#6b7280', weight: 1.3, bubblingMouseEvents: false };
+  function buildingEntry(feature) {
     const geoKey = featureCenterKey(feature);
     const house = normalizeHouse(feature?.properties || {});
     const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
-    const entry = buildingLabels.get(geoKey) || addressEntry;
+    return { geoKey, entry: buildingLabels.get(geoKey) || addressEntry };
+  }
+
+  function baseStyleForFeature(feature) {
+    if (heatMode === MODE_STOPLIGHT) return stoplightStyleForFeature(feature);
+    const base = { fillColor: '#9ca3af', fillOpacity: 0.72, color: '#6b7280', weight: 1.3, bubblingMouseEvents: false };
+    const { geoKey, entry } = buildingEntry(feature);
     if (entry && entry.label) {
       const color = heatColor(entry.label);
       return { fillColor: color, fillOpacity: 0.88, color: color, weight: 1.3, bubblingMouseEvents: false };
@@ -1443,6 +1471,19 @@
       return { fillColor: '#93C5FD', fillOpacity: 0.8, color: '#6B9BC4', weight: 1.3, bubblingMouseEvents: false };
     }
     return base;
+  }
+
+  // Alleen kansrijk: groene subsidiepanden, of in labelmodus de labels E, F en G.
+  function qualifiesForFocus(feature) {
+    if (heatMode === MODE_STOPLIGHT) return stoplightStyleForFeature(feature) === STOPLIGHT_STYLES.green;
+    const label = String(buildingEntry(feature).entry?.label || '').trim().toUpperCase();
+    return /^[EFG]$/.test(label);
+  }
+
+  function styleForFeature(feature) {
+    const style = baseStyleForFeature(feature);
+    if (!onlyQualifying || qualifiesForFocus(feature)) return style;
+    return { ...style, fillOpacity: 0.16, opacity: 0.3 };
   }
 
   // ---- Subsidie-stoplicht: elk pand op de regels van de actieve gemeente ----
@@ -2076,6 +2117,18 @@
 
   modeLabelButton.addEventListener('click', () => setHeatMode(MODE_LABEL));
   modeStoplightButton.addEventListener('click', () => setHeatMode(MODE_STOPLIGHT));
+
+  const modeFocusButton = document.getElementById('mode-focus');
+
+  function setFocusFilter(next) {
+    onlyQualifying = Boolean(next);
+    modeFocusButton.classList.toggle('active', onlyQualifying);
+    modeFocusButton.setAttribute('aria-pressed', String(onlyQualifying));
+    refreshMapStyles();
+    showToast(onlyQualifying ? 'Alleen kansrijke woningen in beeld' : 'Alle woningen weer zichtbaar');
+  }
+
+  modeFocusButton.addEventListener('click', () => setFocusFilter(!onlyQualifying));
   map.on('moveend zoomend', () => { if (heatMode === MODE_LABEL) scheduleVisibleLabels(); });
   map.on('moveend zoomend', () => { renderLegend(); scheduleRegionLoad(); if (heatMode === MODE_STOPLIGHT) refreshActiveMunicipality(); });
   renderLegend();
@@ -2212,6 +2265,112 @@
     mapInteracted = true;
     map.flyTo([currentPosition.lat, currentPosition.lng], Math.max(map.getZoom(), 17), { duration: .5 });
   });
+
+  // ---- Praatpunt op de stoep, deurstatus en statusbadges op de kaart ----
+
+  function pitchForHouse(house, label) {
+    const year = String(house.buildingYear || '').trim();
+    const grade = String(label || '').toUpperCase();
+    const age = year ? 'Woning uit ' + year : 'Deze woning';
+    if (/^[EFG]$/.test(grade)) return age + ' met label ' + grade + ' — sterk aanknopingspunt voor isolatie met gemeentesubsidie.';
+    if (/^A(\+{1,4})?$/.test(grade) || grade === 'B') return 'Nieuwer pand (label ' + grade + ') — minder kansrijk, snel doorlopen.';
+    if (/^[CD]$/.test(grade)) return age + ' met label ' + grade + ' — check de slechte bouwdelen en de gemeentegrens.';
+    return 'Nog geen energielabel bekend — vraag naar bouwjaar, glas en isolatie.';
+  }
+
+  function renderPitch() {
+    if (!pitchLine) return;
+    if (!selectedHouse) {
+      pitchLine.hidden = true;
+      pitchLine.textContent = '';
+      return;
+    }
+    pitchLine.textContent = pitchForHouse(selectedHouse, currentLabel());
+    pitchLine.hidden = false;
+  }
+
+  function readDoorStatuses() {
+    try {
+      const value = JSON.parse(localStorage.getItem(DOOR_STATUS_KEY) || '{}');
+      return value && typeof value === 'object' ? value : {};
+    } catch (_) { return {}; }
+  }
+
+  function saveDoorStatuses(statuses) {
+    try { localStorage.setItem(DOOR_STATUS_KEY, JSON.stringify(statuses)); }
+    catch (_) { showToast('Status opslaan op dit apparaat is niet gelukt.'); }
+  }
+
+  function doorKeyFor(house) {
+    return [house.postcode, house.number, house.letter, house.addition]
+      .map((part) => String(part || '').trim().toUpperCase()).join('|');
+  }
+
+  function renderDoorStatus() {
+    if (!doorStatusBlock) return;
+    const key = selectedHouse ? doorKeyFor(selectedHouse) : '';
+    const status = key ? String(readDoorStatuses()[key]?.status || '') : '';
+    doorStatusBlock.hidden = !selectedHouse;
+    document.querySelectorAll('[data-door]').forEach((pill) => {
+      const active = Boolean(status) && pill.dataset.door === status;
+      pill.classList.toggle('active', active);
+      pill.setAttribute('aria-pressed', String(active));
+    });
+  }
+
+  const doorBadgeLayer = L.layerGroup().addTo(map);
+
+  function renderDoorBadges() {
+    doorBadgeLayer.clearLayers();
+    const statuses = readDoorStatuses();
+    Object.values(statuses).forEach((entry) => {
+      if (!entry || !entry.status) return;
+      const lat = Number(entry.lat);
+      const lng = Number(entry.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      const meta = DOOR_STATUS_META[entry.status];
+      L.marker([lat, lng], {
+        icon: L.divIcon({
+          className: 'status-badge-wrap',
+          html: '<span class="status-badge ' + entry.status + '">' + (meta ? meta.glyph : '•') + '</span>',
+          iconSize: [18, 18],
+          iconAnchor: [9, 9]
+        }),
+        interactive: false,
+        keyboard: false
+      }).addTo(doorBadgeLayer);
+    });
+  }
+
+  document.querySelectorAll('[data-door]').forEach((pill) => {
+    pill.addEventListener('click', () => {
+      if (!selectedHouse) return;
+      const statuses = readDoorStatuses();
+      const key = doorKeyFor(selectedHouse);
+      const currentStatus = statuses[key]?.status || '';
+      if (currentStatus === pill.dataset.door) delete statuses[key];
+      else statuses[key] = {
+        status: pill.dataset.door,
+        street: selectedHouse.street,
+        number: selectedHouse.number,
+        letter: selectedHouse.letter,
+        addition: selectedHouse.addition,
+        postcode: selectedHouse.postcode,
+        city: selectedHouse.city,
+        lat: selectedHouse.lat,
+        lng: selectedHouse.lng,
+        time: Date.now()
+      };
+      saveDoorStatuses(statuses);
+      renderDoorStatus();
+      renderDoorBadges();
+      const nextStatus = statuses[key]?.status;
+      showToast(nextStatus ? 'Status opgeslagen: ' + (DOOR_STATUS_META[nextStatus]?.label || nextStatus) : 'Deurstatus gewist');
+    });
+  });
+
+  renderDoorBadges();
+  renderDoorStatus();
 
   renderHistory();
   let sessionStarted = false;

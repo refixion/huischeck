@@ -785,6 +785,117 @@ async function publicRules(response, url) {
   sendJson(response, 200, { rule: rows[0] || null });
 }
 
+const PDOK_FREE = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/free';
+
+async function pdokFree(params) {
+  const response = await fetch(PDOK_FREE + '?' + params.toString(), {
+    headers: { Accept: 'application/json' },
+    signal: AbortSignal.timeout(9000)
+  });
+  if (!response.ok) throw new Error('PDOK ' + response.status);
+  const data = await response.json();
+  return (data && data.response && data.response.docs) || [];
+}
+
+async function epOnlineLabel(postcode, huisnummer) {
+  const key = String(process.env.EP_ONLINE_API_KEY || '').trim();
+  if (!key) return null;
+  try {
+    const target = new URL('https://public.ep-online.nl/api/v5/PandEnergielabel/Adres');
+    target.searchParams.set('postcode', postcode);
+    target.searchParams.set('huisnummer', huisnummer);
+    const upstream = await fetch(target, {
+      headers: { Authorization: key, Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!upstream.ok) return null;
+    const payload = await upstream.json();
+    const record = Array.isArray(payload) ? payload[0] : payload;
+    const label = String((record && (record.Energieklasse || record.energieklasse || record.label)) || '').trim().toUpperCase();
+    if (!/^(?:A\+{0,4}|[B-G])$/.test(label)) return null;
+    const year = Number(record && record.Bouwjaar);
+    return { label, year: Number.isFinite(year) && year > 1800 ? year : null };
+  } catch (_) {
+    return null;
+  }
+}
+
+// Openbare straatverkenning voor de landingspagina: echte adressen en labels,
+// maar nooit de exacte WOZ-waarde. Die is pas na activatie beschikbaar.
+async function publicStreet(response, url) {
+  const postcode = String(url.searchParams.get('postcode') || '').replace(/\s+/g, '').toUpperCase();
+  const number = String(url.searchParams.get('huisnummer') || '').trim();
+  if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !/^\d{1,5}$/.test(number)) {
+    sendJson(response, 400, { error: 'Vul een geldige postcode en huisnummer in.' });
+    return;
+  }
+  const spaced = postcode.slice(0, 4) + ' ' + postcode.slice(4);
+
+  const lookup = new URLSearchParams();
+  lookup.append('q', spaced + ' ' + number);
+  lookup.append('fq', 'type:adres');
+  lookup.append('fl', 'straatnaam,huisnummer,huisletter,huisnummertoevoeging,postcode,woonplaatsnaam,gemeentenaam');
+  lookup.append('rows', '1');
+  let found = [];
+  try {
+    found = await pdokFree(lookup);
+  } catch (_) {
+    sendJson(response, 502, { error: 'De adressendienst is tijdelijk niet bereikbaar.' });
+    return;
+  }
+  const first = found[0];
+  if (!first || !first.straatnaam) {
+    sendJson(response, 404, { error: 'Dit adres is niet gevonden. Controleer postcode en huisnummer.' });
+    return;
+  }
+  const street = String(first.straatnaam).replace(/["\\]/g, '').trim();
+  const city = String(first.woonplaatsnaam || '').trim();
+
+  const list = new URLSearchParams();
+  list.append('q', [street, city].filter(Boolean).join(' '));
+  list.append('fq', 'type:adres');
+  list.append('fq', 'straatnaam:"' + street + '"');
+  list.append('fq', 'postcode:"' + spaced + '"');
+  list.append('fl', 'straatnaam,huisnummer,huisletter,huisnummertoevoeging,postcode,woonplaatsnaam,gemeentenaam');
+  list.append('rows', '16');
+  let neighbours = [];
+  try {
+    neighbours = await pdokFree(list);
+  } catch (_) {
+    neighbours = found;
+  }
+
+  const houses = neighbours
+    .filter((doc) => Number.isFinite(Number(doc.huisnummer)))
+    .sort((a, b) => Number(a.huisnummer) - Number(b.huisnummer)
+      || String(a.huisletter || '').localeCompare(String(b.huisletter || '')))
+    .slice(0, 8)
+    .map((doc) => ({
+      number: String(doc.huisnummer),
+      letter: String(doc.huisletter || ''),
+      addition: String(doc.huisnummertoevoeging || ''),
+      postcode: String(doc.postcode || spaced),
+      city: String(doc.woonplaatsnaam || city),
+      label: null,
+      year: null
+    }));
+
+  await Promise.all(houses.slice(0, 6).map(async (house) => {
+    const result = await epOnlineLabel(house.postcode.replace(/\s+/g, '').toUpperCase(), house.number);
+    if (result) {
+      house.label = result.label;
+      house.year = result.year;
+    }
+  }));
+
+  sendJson(response, 200, {
+    street: { name: street, city, postcode: spaced, municipality: String(first.gemeentenaam || '') },
+    houses,
+    woz_masked: 'Beschikbaar na activatie'
+  });
+}
+
+
 async function energyLabelProxy(request, response, url) {
   const postcode = String(url.searchParams.get('postcode') || '').replace(/\s+/g, '').toUpperCase();
   const huisnummer = String(url.searchParams.get('huisnummer') || '').trim();
@@ -981,6 +1092,11 @@ const server = http.createServer(async (request, response) => {
     }
     if (url.pathname === '/api/public/trial-request') {
       await trialRequestHandler(request, response);
+      return;
+    }
+    if (url.pathname === '/api/public/street') {
+      if (request.method !== 'GET') { sendJson(response, 405, { error: 'Methode niet toegestaan.' }); return; }
+      await publicStreet(response, url);
       return;
     }
     if (url.pathname === '/api/energielabel' || url.pathname === '/api/woz') {
