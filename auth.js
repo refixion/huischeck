@@ -430,7 +430,7 @@
     $('preview-address').textContent = previewAddress(house);
     const year = house.year ? 'Bouwjaar ' + house.year : 'Bouwjaar onbekend';
     const woz = Number(house.woz) > 0 ? formatEuro(house.woz) : 'Beschikbaar na activatie';
-    $('preview-facts').textContent = year + ' · WOZ ' + woz;
+    $('preview-facts').textContent = year + ' · WOZ: ' + woz;
     const label = $('preview-label');
     label.textContent = house.label || '?';
     label.dataset.tone = PREVIEW_LABEL_TONES[house.label] || 'gray';
@@ -515,25 +515,36 @@
     );
   });
 
-  // Test je eigen straat: echte adressen en labels via de server, WOZ pas na activatie.
+  // Test je eigen straat: echte adressen, bouwjaren en labels via de server.
   $('preview-search').addEventListener('submit', async (event) => {
     event.preventDefault();
     const status = $('preview-search-status');
+    const submit = $('preview-search').querySelector('button[type="submit"]');
     const postcode = $('preview-postcode').value.replace(/\s+/g, '').toUpperCase();
-    const number = $('preview-housenumber').value.trim();
+    const number = $('preview-housenumber').value.replace(/[^\d]/g, '').trim();
     status.classList.remove('is-error');
-    if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !/^\d{1,5}$/.test(number)) {
-      status.textContent = 'Vul een postcode als 1823 CD en een huisnummer in.';
+    if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !number) {
+      status.textContent = 'Vul een postcode als 1721 BB en een huisnummer in.';
       status.classList.add('is-error');
       return;
     }
     status.textContent = 'Straat ophalen…';
+    if (submit) {
+      submit.disabled = true;
+      submit.classList.add('is-loading');
+      submit.setAttribute('aria-busy', 'true');
+    }
     try {
-      const response = await fetch('/api/public/street?postcode=' + encodeURIComponent(postcode)
+      const response = await fetch('/api/public/street-preview?postcode=' + encodeURIComponent(postcode)
         + '&huisnummer=' + encodeURIComponent(number), { headers: { Accept: 'application/json' }, cache: 'no-store' });
       const data = await response.json().catch(() => ({}));
+      if (response.status === 404) {
+        status.textContent = 'Adres niet gevonden — controleer postcode en huisnummer';
+        status.classList.add('is-error');
+        return;
+      }
       if (!response.ok || !Array.isArray(data.houses) || !data.houses.length) {
-        status.textContent = data.error || 'Deze straat kon niet worden opgehaald.';
+        status.textContent = data.error || 'Deze straat kon niet worden opgehaald. Probeer het zo opnieuw.';
         status.classList.add('is-error');
         return;
       }
@@ -568,6 +579,12 @@
     } catch (_) {
       status.textContent = 'Straat ophalen lukt nu niet. Probeer het later opnieuw.';
       status.classList.add('is-error');
+    } finally {
+      if (submit) {
+        submit.disabled = false;
+        submit.classList.remove('is-loading');
+        submit.removeAttribute('aria-busy');
+      }
     }
   });
 

@@ -786,6 +786,11 @@ async function publicRules(response, url) {
 }
 
 const PDOK_FREE = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1/free';
+const BAG_WFS = 'https://service.pdok.nl/lv/bag/wfs/v2_0';
+const PREVIEW_FIELDS = 'straatnaam,huisnummer,huisletter,huisnummertoevoeging,postcode,woonplaatsnaam,gemeentenaam,centroide_ll';
+const PREVIEW_RATE_WINDOW_MS = 60000;
+const PREVIEW_RATE_MAX = 20;
+const previewRateBuckets = new Map();
 
 async function pdokFree(params) {
   const response = await fetch(PDOK_FREE + '?' + params.toString(), {
@@ -795,6 +800,146 @@ async function pdokFree(params) {
   if (!response.ok) throw new Error('PDOK ' + response.status);
   const data = await response.json();
   return (data && data.response && data.response.docs) || [];
+}
+
+// Eenvoudige limiet per IP: de publieke preview mag geen open proxy worden.
+function previewRateLimited(ip) {
+  const now = Date.now();
+  const key = String(ip || 'onbekend');
+  const bucket = (previewRateBuckets.get(key) || []).filter((time) => now - time < PREVIEW_RATE_WINDOW_MS);
+  const limited = bucket.length >= PREVIEW_RATE_MAX;
+  if (!limited) bucket.push(now);
+  previewRateBuckets.set(key, bucket);
+  if (previewRateBuckets.size > 2000) {
+    previewRateBuckets.forEach((times, entry) => {
+      if (!times.length || now - times[times.length - 1] > PREVIEW_RATE_WINDOW_MS) previewRateBuckets.delete(entry);
+    });
+  }
+  return limited;
+}
+
+function clientIp(request) {
+  const forwarded = String(request.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  if (forwarded) return forwarded;
+  return String((request.socket && request.socket.remoteAddress) || '');
+}
+
+function parsePreviewPoint(value) {
+  const match = String(value || '').match(/POINT\s*\(\s*(-?[\d.]+)\s+(-?[\d.]+)\s*\)/i);
+  return match ? { lng: Number(match[1]), lat: Number(match[2]) } : null;
+}
+
+// Gemiddelde van de buitenring is genoeg om een pand aan een adrespunt te koppelen.
+function geometryCentroid(geometry) {
+  if (!geometry || !Array.isArray(geometry.coordinates)) return null;
+  const ring = geometry.type === 'MultiPolygon'
+    ? (Array.isArray(geometry.coordinates[0]) ? geometry.coordinates[0][0] : null)
+    : (Array.isArray(geometry.coordinates[0]) ? geometry.coordinates[0] : null);
+  if (!Array.isArray(ring) || !ring.length) return null;
+  let lat = 0;
+  let lng = 0;
+  let count = 0;
+  ring.forEach((point) => {
+    const pointLng = Number(point && point[0]);
+    const pointLat = Number(point && point[1]);
+    if (!Number.isFinite(pointLat) || !Number.isFinite(pointLng)) return;
+    lat += pointLat;
+    lng += pointLng;
+    count += 1;
+  });
+  return count ? { lat: lat / count, lng: lng / count } : null;
+}
+
+// Bouwjaren uit de BAG-panden rond de straat, één verzoek voor de hele straat.
+async function bagYearsNear(points) {
+  if (!points.length) return [];
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  points.forEach((point) => {
+    minLat = Math.min(minLat, point.lat);
+    maxLat = Math.max(maxLat, point.lat);
+    minLng = Math.min(minLng, point.lng);
+    maxLng = Math.max(maxLng, point.lng);
+  });
+  const pad = 0.0009;
+  const bbox = [minLat - pad, minLng - pad, maxLat + pad, maxLng + pad].join(',') + ',EPSG:4326';
+  const params = new URLSearchParams({
+    service: 'WFS', version: '2.0.0', request: 'GetFeature', typeName: 'bag:pand',
+    outputFormat: 'application/json', srsName: 'EPSG:4326', bbox, count: '250'
+  });
+  try {
+    const response = await fetch(BAG_WFS + '?' + params.toString(), {
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(7000)
+    });
+    if (!response.ok) return [];
+    const data = await response.json();
+    const features = data && Array.isArray(data.features) ? data.features : [];
+    return features.map((feature) => {
+      const properties = (feature && feature.properties) || {};
+      const year = Number(properties.bouwjaar);
+      const center = geometryCentroid(feature && feature.geometry);
+      if (!center || !Number.isFinite(year) || year < 1800) return null;
+      return { lat: center.lat, lng: center.lng, year };
+    }).filter(Boolean);
+  } catch (_) {
+    return [];
+  }
+}
+
+function previewDocMatches(doc, cleanPc, number) {
+  const docPc = String(doc.postcode || '').replace(/\s+/g, '').toUpperCase();
+  return docPc === cleanPc
+    && String(doc.huisnummer || '').trim() === number
+    && Boolean(doc.straatnaam || doc.openbare_ruimte);
+}
+
+// Postcode met of zonder spatie, en altijd hetzelfde adres terug.
+async function findPreviewAddress(cleanPc, number, spacedPc) {
+  const queries = [
+    { q: spacedPc + ' ' + number, filters: [] },
+    { q: cleanPc + ' ' + number, filters: [] },
+    { q: number, filters: ['postcode:"' + spacedPc + '"'] }
+  ];
+  let reachable = false;
+  for (const query of queries) {
+    const params = new URLSearchParams();
+    params.append('q', query.q);
+    params.append('fq', 'type:adres');
+    query.filters.forEach((value) => params.append('fq', value));
+    params.append('fl', PREVIEW_FIELDS);
+    params.append('rows', '8');
+    let docs = [];
+    try {
+      docs = await pdokFree(params);
+      reachable = true;
+    } catch (_) {
+      continue;
+    }
+    const match = docs.find((doc) => previewDocMatches(doc, cleanPc, number));
+    if (match) return { doc: match, reachable };
+  }
+  return { doc: null, reachable };
+}
+
+async function findPreviewNeighbours(street, city, cleanPc) {
+  if (!street) return [];
+  const params = new URLSearchParams();
+  params.append('q', [street, city].filter(Boolean).join(' '));
+  params.append('fq', 'type:adres');
+  params.append('fq', 'straatnaam:"' + street + '"');
+  params.append('fl', PREVIEW_FIELDS);
+  params.append('rows', '60');
+  try {
+    const docs = await pdokFree(params);
+    const prefix = cleanPc.slice(0, 4);
+    return docs.filter((entry) => String(entry.huisnummer || '').trim()
+      && String(entry.postcode || '').replace(/\s+/g, '').toUpperCase().slice(0, 4) === prefix);
+  } catch (_) {
+    return [];
+  }
 }
 
 async function epOnlineLabel(postcode, huisnummer) {
@@ -820,78 +965,115 @@ async function epOnlineLabel(postcode, huisnummer) {
   }
 }
 
-// Openbare straatverkenning voor de landingspagina: echte adressen en labels,
-// maar nooit de exacte WOZ-waarde. Die is pas na activatie beschikbaar.
-async function publicStreet(response, url) {
-  const postcode = String(url.searchParams.get('postcode') || '').replace(/\s+/g, '').toUpperCase();
-  const number = String(url.searchParams.get('huisnummer') || '').trim();
-  if (!/^\d{4}[A-Z]{2}$/.test(postcode) || !/^\d{1,5}$/.test(number)) {
+// Openbare straatverkenning voor de landingspagina: echte adressen, bouwjaren en
+// labels, maar nooit de exacte WOZ-waarde. Die is pas na activatie beschikbaar.
+async function streetPreviewHandler(request, response, url) {
+  if (previewRateLimited(clientIp(request))) {
+    sendJson(response, 429, { error: 'Te veel aanvragen achter elkaar. Probeer het over een minuut opnieuw.' });
+    return;
+  }
+  const cleanPc = String(url.searchParams.get('postcode') || '').replace(/\s+/g, '').toUpperCase();
+  const number = String(url.searchParams.get('huisnummer') || '').replace(/[^\d]/g, '');
+  if (!/^\d{4}[A-Z]{2}$/.test(cleanPc) || !number || number.length > 5) {
     sendJson(response, 400, { error: 'Vul een geldige postcode en huisnummer in.' });
     return;
   }
-  const spaced = postcode.slice(0, 4) + ' ' + postcode.slice(4);
+  const spaced = cleanPc.slice(0, 4) + ' ' + cleanPc.slice(4);
 
-  const lookup = new URLSearchParams();
-  lookup.append('q', spaced + ' ' + number);
-  lookup.append('fq', 'type:adres');
-  lookup.append('fl', 'straatnaam,huisnummer,huisletter,huisnummertoevoeging,postcode,woonplaatsnaam,gemeentenaam');
-  lookup.append('rows', '1');
-  let found = [];
-  try {
-    found = await pdokFree(lookup);
-  } catch (_) {
-    sendJson(response, 502, { error: 'De adressendienst is tijdelijk niet bereikbaar.' });
+  const lookup = await findPreviewAddress(cleanPc, number, spaced);
+  if (!lookup.doc) {
+    sendJson(response, lookup.reachable ? 404 : 502, {
+      error: lookup.reachable
+        ? 'Adres niet gevonden — controleer postcode en huisnummer'
+        : 'De adressendienst reageert nu niet. Probeer het zo opnieuw.'
+    });
     return;
   }
-  const first = found[0];
-  if (!first || !first.straatnaam) {
-    sendJson(response, 404, { error: 'Dit adres is niet gevonden. Controleer postcode en huisnummer.' });
-    return;
-  }
-  const street = String(first.straatnaam).replace(/["\\]/g, '').trim();
+
+  const first = lookup.doc;
+  const street = String(first.straatnaam || first.openbare_ruimte || '').replace(/["\\]/g, '').trim();
   const city = String(first.woonplaatsnaam || '').trim();
+  const municipality = String(first.gemeentenaam || '').trim();
 
-  const list = new URLSearchParams();
-  list.append('q', [street, city].filter(Boolean).join(' '));
-  list.append('fq', 'type:adres');
-  list.append('fq', 'straatnaam:"' + street + '"');
-  list.append('fq', 'postcode:"' + spaced + '"');
-  list.append('fl', 'straatnaam,huisnummer,huisletter,huisnummertoevoeging,postcode,woonplaatsnaam,gemeentenaam');
-  list.append('rows', '16');
-  let neighbours = [];
-  try {
-    neighbours = await pdokFree(list);
-  } catch (_) {
-    neighbours = found;
+  let neighbours = await findPreviewNeighbours(street, city, cleanPc);
+  if (!neighbours.length) neighbours = [first];
+
+  const ordered = neighbours.slice().sort((a, b) => Number(a.huisnummer) - Number(b.huisnummer)
+    || String(a.huisletter || '').localeCompare(String(b.huisletter || '')));
+  const seen = new Set();
+  const houses = [];
+  const addHouse = (entry) => {
+    const key = String(entry.huisnummer || '').trim() + '|' + String(entry.huisletter || '').toUpperCase();
+    if (!String(entry.huisnummer || '').trim() || seen.has(key) || houses.length >= 8) return;
+    seen.add(key);
+    const point = parsePreviewPoint(entry.centroide_ll);
+    houses.push({
+      number: String(entry.huisnummer).trim(),
+      letter: String(entry.huisletter || ''),
+      addition: String(entry.huisnummertoevoeging || ''),
+      postcode: String(entry.postcode || spaced),
+      city: String(entry.woonplaatsnaam || city),
+      street,
+      label: null,
+      year: null,
+      woz: null,
+      lat: point ? point.lat : null,
+      lng: point ? point.lng : null
+    });
+  };
+  ordered.forEach(addHouse);
+  if (!houses.some((house) => house.number === number)) {
+    const point = parsePreviewPoint(first.centroide_ll);
+    houses.unshift({
+      number,
+      letter: String(first.huisletter || ''),
+      addition: String(first.huisnummertoevoeging || ''),
+      postcode: String(first.postcode || spaced),
+      city,
+      street,
+      label: null,
+      year: null,
+      woz: null,
+      lat: point ? point.lat : null,
+      lng: point ? point.lng : null
+    });
+    houses.splice(8);
   }
 
-  const houses = neighbours
-    .filter((doc) => Number.isFinite(Number(doc.huisnummer)))
-    .sort((a, b) => Number(a.huisnummer) - Number(b.huisnummer)
-      || String(a.huisletter || '').localeCompare(String(b.huisletter || '')))
-    .slice(0, 8)
-    .map((doc) => ({
-      number: String(doc.huisnummer),
-      letter: String(doc.huisletter || ''),
-      addition: String(doc.huisnummertoevoeging || ''),
-      postcode: String(doc.postcode || spaced),
-      city: String(doc.woonplaatsnaam || city),
-      label: null,
-      year: null
-    }));
+  const points = houses
+    .filter((house) => Number.isFinite(house.lat) && Number.isFinite(house.lng))
+    .map((house) => ({ lat: house.lat, lng: house.lng }));
+  if (points.length) {
+    const panden = await bagYearsNear(points);
+    houses.forEach((house) => {
+      if (!Number.isFinite(house.lat) || !Number.isFinite(house.lng)) return;
+      let best = null;
+      let bestDistance = Infinity;
+      panden.forEach((pand) => {
+        const distance = Math.abs(pand.lat - house.lat) + Math.abs(pand.lng - house.lng);
+        if (distance < bestDistance) {
+          bestDistance = distance;
+          best = pand;
+        }
+      });
+      if (best && bestDistance <= 0.0006) house.year = best.year;
+    });
+  }
 
   await Promise.all(houses.slice(0, 6).map(async (house) => {
     const result = await epOnlineLabel(house.postcode.replace(/\s+/g, '').toUpperCase(), house.number);
-    if (result) {
-      house.label = result.label;
-      house.year = result.year;
-    }
+    if (!result) return;
+    house.label = result.label;
+    if (!house.year && result.year) house.year = result.year;
   }));
 
+  houses.forEach((house) => { house.woz = null; });
+
   sendJson(response, 200, {
-    street: { name: street, city, postcode: spaced, municipality: String(first.gemeentenaam || '') },
+    street: { name: street, city, municipality, postcode: spaced },
     houses,
-    woz_masked: 'Beschikbaar na activatie'
+    woz: null,
+    woz_label: 'Beschikbaar na activatie'
   });
 }
 
@@ -1094,9 +1276,9 @@ const server = http.createServer(async (request, response) => {
       await trialRequestHandler(request, response);
       return;
     }
-    if (url.pathname === '/api/public/street') {
+    if (url.pathname === '/api/public/street-preview' || url.pathname === '/api/public/street') {
       if (request.method !== 'GET') { sendJson(response, 405, { error: 'Methode niet toegestaan.' }); return; }
-      await publicStreet(response, url);
+      await streetPreviewHandler(request, response, url);
       return;
     }
     if (url.pathname === '/api/energielabel' || url.pathname === '/api/woz') {
