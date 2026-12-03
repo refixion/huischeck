@@ -3,7 +3,6 @@
 (() => {
   const PDOK = 'https://api.pdok.nl/bzk/locatieserver/search/v3_1';
   const BAG_WFS = 'https://service.pdok.nl/lv/bag/wfs/v2_0';
-  const HISTORY_KEY = 'huischeck-recent-v1';
   const EP_KEY = 'huischeck-ep-online-key';
   const LAST_HOUSE_KEY = 'huischeck-last-house-v1';
   const WOZ_URL = 'https://www.wozwaardeloket.nl';
@@ -13,12 +12,6 @@
   const MODE_NAMES = { 2: 'Energielabel', 3: 'Subsidie-stoplicht' };
   let serverRules = [];
   let sessionUser = null;
-  const DOOR_STATUS_KEY = 'huischeck-door-status-v1';
-  const DOOR_STATUS_META = {
-    'niet-thuis': { label: 'Niet thuis', glyph: '•' },
-    'geen-interesse': { label: 'Geen interesse', glyph: '✕' },
-    'afspraak': { label: 'Afspraak', glyph: '✓' }
-  };
   let onlyQualifying = false;
   let copyResetTimer = null;
 
@@ -29,9 +22,9 @@
   }
 
   const STOPLIGHT_STYLES = {
-    green: { fillColor: '#16A34A', fillOpacity: 0.85, color: '#15803D', weight: 1.3, bubblingMouseEvents: false },
-    yellow: { fillColor: '#EAB308', fillOpacity: 0.85, color: '#A16207', weight: 1.3, bubblingMouseEvents: false },
-    red: { fillColor: '#DC2626', fillOpacity: 0.85, color: '#991B1B', weight: 1.3, bubblingMouseEvents: false },
+    green: { fillColor: '#22c55e', fillOpacity: 0.85, color: '#15803d', weight: 1.3, bubblingMouseEvents: false },
+    yellow: { fillColor: '#f59e0b', fillOpacity: 0.85, color: '#b45309', weight: 1.3, bubblingMouseEvents: false },
+    red: { fillColor: '#ef4444', fillOpacity: 0.85, color: '#b91c1c', weight: 1.3, bubblingMouseEvents: false },
     gray: { fillColor: '#94A3B8', fillOpacity: 0.7, color: '#64748B', weight: 1.2, bubblingMouseEvents: false }
   };
   let activeMunicipality = '';
@@ -142,8 +135,6 @@
   const insightBadges = document.getElementById('insight-badges');
   const modeLabelButton = document.getElementById('mode-label');
   const modeStoplightButton = document.getElementById('mode-stoplight');
-  const historyList = document.getElementById('history-list');
-  const historyCount = document.getElementById('history-count');
   const emptyState = document.getElementById('empty-state');
   const toast = document.getElementById('toast');
   const settingsDialog = document.getElementById('settings-dialog');
@@ -152,7 +143,6 @@
   const copyButton = document.getElementById('copy-button');
   const copyLabel = document.getElementById('copy-label');
   const pitchLine = document.getElementById('pitch-line');
-  const doorStatusBlock = document.getElementById('door-status');
   const prevButton = document.getElementById('prev-house');
   const nextButton = document.getElementById('next-house');
   const legend = document.getElementById('map-legend');
@@ -204,6 +194,11 @@
     toastTimer = window.setTimeout(() => toast.classList.remove('show'), 2300);
   }
 
+  function safeStore(key, value) {
+    try { localStorage.setItem(key, value); return true; }
+    catch (_) { showToast('Opslaan op dit apparaat is niet gelukt.'); return false; }
+  }
+
   function isStandalone() {
     return Boolean(window.navigator.standalone) || window.matchMedia('(display-mode: standalone)').matches;
   }
@@ -234,18 +229,6 @@
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
       return { ...value, lat, lng };
     } catch (_) { return null; }
-  }
-
-  function readHistory() {
-    try {
-      const value = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
-      return Array.isArray(value) ? value.slice(0, 10) : [];
-    } catch (_) { return []; }
-  }
-
-  function safeStore(key, value) {
-    try { localStorage.setItem(key, value); return true; }
-    catch (_) { showToast('Opslaan op dit apparaat is niet gelukt.'); return false; }
   }
 
   function houseNumberText(house) {
@@ -332,55 +315,16 @@
         }).addTo(map);
       }
     }
-    if (options.remember !== false) rememberHouse(house);
+    if (options.remember !== false && house.street && house.number) rememberLastHouse(house);
     wozData = null;
     rentalHint = null;
     renderInsights();
     renderPitch();
-    renderDoorStatus();
     loadEnergyLabel(house);
     loadWozValue(house);
     loadRentalHint(house);
     refreshNeighbours(house);
     if (heatMode === MODE_STOPLIGHT) refreshActiveMunicipality();
-  }
-
-  function rememberHouse(house) {
-    const history = readHistory();
-    const identity = [house.postcode, house.number, house.letter, house.addition, house.street].join('|').toLowerCase();
-    const item = { ...house, identity };
-    const updated = [item, ...history.filter((entry) => entry.identity !== identity)].slice(0, 10);
-    safeStore(HISTORY_KEY, JSON.stringify(updated));
-    renderHistory(updated);
-  }
-
-  function renderHistory(history = readHistory()) {
-    historyCount.textContent = '(' + history.length + '/10)';
-    historyList.replaceChildren();
-    if (!history.length) {
-      const empty = document.createElement('div');
-      empty.className = 'history-empty';
-      empty.textContent = 'Je bekeken adressen verschijnen hier.';
-      historyList.appendChild(empty);
-      return;
-    }
-    history.forEach((house) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = 'history-item';
-      const line = document.createElement('span');
-      line.textContent = streetLine(house);
-      const place = document.createElement('small');
-      place.textContent = [house.postcode, house.city].filter(Boolean).join(' ');
-      button.append(line, place);
-      button.addEventListener('click', () => {
-        mapInteracted = true;
-        resetSelectedBuilding();
-        map.flyTo([house.lat, house.lng], Math.max(map.getZoom(), 17), { duration: .45 });
-        setSelectedHouse(house, { marker: true });
-      });
-      historyList.appendChild(button);
-    });
   }
 
   function resetSelectedBuilding() {
@@ -1513,21 +1457,35 @@
     };
   }
 
+  // Zonder eigen gemeenteregel geldt deze standaardregel, zodat het stoplicht
+  // altijd werkt: oud bouwjaar met slecht label is kansrijk, nieuw bouw of een
+  // goed label (A/B) valt af, de rest vraagt om een check.
+  function defaultStoplightColor(house, label) {
+    const grade = String(label || '').trim().toUpperCase();
+    const year = Number(house.buildingYear);
+    const hasYear = Number.isFinite(year) && year > 1800;
+    const old = !hasYear || year <= 1995;
+    if (/^[AB](\+{1,4})?$/.test(grade)) return 'red';
+    if (hasYear && year > 2000) return 'red';
+    if (old && /^[DEFG]$/.test(grade)) return 'green';
+    return 'yellow';
+  }
+
   function stoplightStyleForFeature(feature) {
-    const rule = ruleForMunicipality(activeMunicipalityName());
-    if (!rule) return STOPLIGHT_STYLES.gray;
     const geoKey = featureCenterKey(feature);
     const house = buildingHouseFor(feature);
     const addressEntry = house.postcode && house.number ? labelCache.get(labelKey(house.postcode, house.number)) : null;
     const entry = buildingLabels.get(geoKey) || addressEntry;
     const label = String(entry?.label || '').trim().toUpperCase();
+    const rule = ruleForMunicipality(activeMunicipalityName());
+    if (!rule) return STOPLIGHT_STYLES[defaultStoplightColor(house, label)] || STOPLIGHT_STYLES.yellow;
     const sameAddress = house.nummeraanduidingId
       && String(selectedHouse?.nummeraanduidingId || '') === house.nummeraanduidingId;
     const selectedKey = selectedBuildingLayer?.feature ? featureCenterKey(selectedBuildingLayer.feature) : '';
     const sameBuilding = Boolean(selectedKey) && Boolean(geoKey) && selectedKey === geoKey;
     const woz = sameAddress || sameBuilding ? wozAmount(wozData?.woz2024) : NaN;
     const result = evaluateMunicipalStatus(rule, house, label, woz);
-    return STOPLIGHT_STYLES[result.color] || STOPLIGHT_STYLES.gray;
+    return STOPLIGHT_STYLES[result.color] || STOPLIGHT_STYLES.yellow;
   }
 
   // De gemeente van de regels volgt de gekozen woning of anders het midden van de kaart.
@@ -1759,7 +1717,7 @@
 
   const LEGENDS = {
     2: { title: 'Energielabel', items: [['#16a34a', 'A++ t/m A'], ['#22c55e', 'B'], ['#eab308', 'C'], ['#f97316', 'D'], ['#dc2626', 'E t/m G'], ['#9ca3af', 'Geen label']] },
-    stoplight: { title: 'Subsidie-stoplicht', items: [['#16a34a', 'Groen: kansrijk'], ['#eab308', 'Geel: check nodig'], ['#dc2626', 'Rood: afgewezen'], ['#94a3b8', 'Geen gemeenteregel']] },
+    stoplight: { title: 'Subsidie-stoplicht', items: [['#22c55e', 'Groen: kansrijk'], ['#f59e0b', 'Geel: check nodig'], ['#ef4444', 'Rood: afgewezen'], ['#94a3b8', 'Nog geen gegevens']] },
     region: { title: 'Kansrijke regio', items: [['#16a34a', 'Zeer kansrijk'], ['#84cc16', 'Kansrijk'], ['#f59e0b', 'Matig'], ['#dc2626', 'Verzadigd']] }
   };
 
@@ -2289,90 +2247,6 @@
     pitchLine.hidden = false;
   }
 
-  function readDoorStatuses() {
-    try {
-      const value = JSON.parse(localStorage.getItem(DOOR_STATUS_KEY) || '{}');
-      return value && typeof value === 'object' ? value : {};
-    } catch (_) { return {}; }
-  }
-
-  function saveDoorStatuses(statuses) {
-    try { localStorage.setItem(DOOR_STATUS_KEY, JSON.stringify(statuses)); }
-    catch (_) { showToast('Status opslaan op dit apparaat is niet gelukt.'); }
-  }
-
-  function doorKeyFor(house) {
-    return [house.postcode, house.number, house.letter, house.addition]
-      .map((part) => String(part || '').trim().toUpperCase()).join('|');
-  }
-
-  function renderDoorStatus() {
-    if (!doorStatusBlock) return;
-    const key = selectedHouse ? doorKeyFor(selectedHouse) : '';
-    const status = key ? String(readDoorStatuses()[key]?.status || '') : '';
-    doorStatusBlock.hidden = !selectedHouse;
-    document.querySelectorAll('[data-door]').forEach((pill) => {
-      const active = Boolean(status) && pill.dataset.door === status;
-      pill.classList.toggle('active', active);
-      pill.setAttribute('aria-pressed', String(active));
-    });
-  }
-
-  const doorBadgeLayer = L.layerGroup().addTo(map);
-
-  function renderDoorBadges() {
-    doorBadgeLayer.clearLayers();
-    const statuses = readDoorStatuses();
-    Object.values(statuses).forEach((entry) => {
-      if (!entry || !entry.status) return;
-      const lat = Number(entry.lat);
-      const lng = Number(entry.lng);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-      const meta = DOOR_STATUS_META[entry.status];
-      L.marker([lat, lng], {
-        icon: L.divIcon({
-          className: 'status-badge-wrap',
-          html: '<span class="status-badge ' + entry.status + '">' + (meta ? meta.glyph : '•') + '</span>',
-          iconSize: [18, 18],
-          iconAnchor: [9, 9]
-        }),
-        interactive: false,
-        keyboard: false
-      }).addTo(doorBadgeLayer);
-    });
-  }
-
-  document.querySelectorAll('[data-door]').forEach((pill) => {
-    pill.addEventListener('click', () => {
-      if (!selectedHouse) return;
-      const statuses = readDoorStatuses();
-      const key = doorKeyFor(selectedHouse);
-      const currentStatus = statuses[key]?.status || '';
-      if (currentStatus === pill.dataset.door) delete statuses[key];
-      else statuses[key] = {
-        status: pill.dataset.door,
-        street: selectedHouse.street,
-        number: selectedHouse.number,
-        letter: selectedHouse.letter,
-        addition: selectedHouse.addition,
-        postcode: selectedHouse.postcode,
-        city: selectedHouse.city,
-        lat: selectedHouse.lat,
-        lng: selectedHouse.lng,
-        time: Date.now()
-      };
-      saveDoorStatuses(statuses);
-      renderDoorStatus();
-      renderDoorBadges();
-      const nextStatus = statuses[key]?.status;
-      showToast(nextStatus ? 'Status opgeslagen: ' + (DOOR_STATUS_META[nextStatus]?.label || nextStatus) : 'Deurstatus gewist');
-    });
-  });
-
-  renderDoorBadges();
-  renderDoorStatus();
-
-  renderHistory();
   let sessionStarted = false;
   window.addEventListener('huischeck:session', (event) => {
     if (event.detail.user && !sessionStarted) {

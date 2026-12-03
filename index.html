@@ -60,7 +60,7 @@
       .role-pill { padding: 0 7px; font-size: 10px; min-height: 32px; }
       .user-badge { padding: 0 8px; font-size: 10.5px; gap: 5px; }
       .user-badge .avatar { width: 19px; height: 19px; font-size: 10px; }
-      .map-modes { top: calc(env(safe-area-inset-top, 0px) + 70px); right: 10px; }
+      .map-modes { top: calc(env(safe-area-inset-top, 0px) + 70px); left: 50%; right: auto; transform: translateX(-50%); }
       .map-mode { padding: 0 9px; font-size: 10.5px; }
       .map-float-row { padding: 0 12px 8px; }
       .map-legend { max-width: 68%; padding: 7px 9px; }
@@ -124,7 +124,7 @@
     .nav-button:active { background: #e7eef6; border-color: #cdd9e5; }
     .nav-button:disabled { opacity: .32; cursor: default; }
 
-    .panel-content { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px 8px; }
+    .panel-content { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
     .house-overview { display: flex; align-items: center; min-height: 70px; gap: 13px; }
     .label-badge { display: flex; flex: 0 0 70px; align-items: center; justify-content: center; width: 70px; height: 62px; padding: 3px; border-radius: 14px; font-size: 22px; font-weight: 950; line-height: 1; text-align: center; white-space: nowrap; overflow: hidden; }
     .label-badge.long-label { font-size: 15px; letter-spacing: -.8px; }
@@ -155,10 +155,13 @@
     .badge-gray { color: #4b6073; background: #edf2f7; }
     .badge-amber { color: #7a5100; background: #fff3cd; }
 
-    .map-modes { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); right: 14px; display: flex; gap: 3px; max-width: calc(100% - 28px); padding: 3px; border: 1px solid rgba(21, 40, 60, .09); border-radius: 20px; background: rgba(255, 255, 255, .97); box-shadow: var(--shadow-sm); }
+    .map-modes { position: absolute; z-index: 460; top: calc(env(safe-area-inset-top, 0px) + 74px); left: 50%; right: auto; transform: translateX(-50%); display: flex; gap: 3px; max-width: calc(100% - 28px); padding: 3px; border: 1px solid rgba(21, 40, 60, .09); border-radius: 20px; background: rgba(255, 255, 255, .97); box-shadow: var(--shadow-sm); }
     .map-mode { min-height: 32px; padding: 0 11px; border: 0; border-radius: 16px; color: #48596b; background: transparent; font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; }
     .map-mode.active { color: #fff; background: var(--brand); }
     .map-mode:active { transform: scale(.98); }
+    .map-mode.filter { color: #14532d; }
+    .map-mode.filter.active { color: #fff; background: #15803d; }
+    .map-mode-tabs { display: flex; gap: 3px; }
     .map-legend { position: relative; z-index: 460; max-width: 62%; padding: 9px 11px; border: 1px solid rgba(21, 40, 60, .08); border-radius: 11px; background: rgba(255, 255, 255, .95); box-shadow: var(--shadow-sm); pointer-events: none; }
     .legend-title { display: block; margin-bottom: 5px; color: #5b6c7e; font-size: 10px; font-weight: 850; text-transform: uppercase; letter-spacing: .5px; }
     .legend-row { display: flex; flex-wrap: wrap; gap: 4px 10px; }
@@ -183,7 +186,7 @@
     .region-visits { margin-top: 5px; color: #6b7a89; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
     @media (min-width: 760px) { .region-card { top: 88px; left: 24px; } }
 
-    .action-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+    .action-buttons { position: relative; z-index: 1; display: grid; flex: 0 0 auto; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
     .action-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 48px; padding: 0 10px; border: 0; border-radius: 12px; font-size: 12.5px; font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; transition: transform .12s ease, background .15s ease; }
     .action-button svg { flex: 0 0 auto; width: 17px; height: 17px; }
     .action-woz { color: #fff; background: var(--brand); box-shadow: 0 4px 12px rgba(20, 105, 210, .22); }
@@ -204,6 +207,8 @@
     .empty-state { display: flex; flex: 1; min-height: 40px; align-items: center; justify-content: center; padding: 2px 3px 3px; color: #6e7d8c; font-size: 12px; line-height: 1.4; text-align: center; }
     .toast { position: absolute; z-index: 1000; left: 50%; bottom: 16px; transform: translate(-50%, 8px); opacity: 0; pointer-events: none; max-width: calc(100% - 40px); padding: 11px 16px; border-radius: 12px; color: #fff; background: var(--navy); box-shadow: 0 6px 18px rgba(0, 0, 0, .24); font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: opacity .18s ease, transform .18s ease; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    /* Meldingen boven de detailkaart, zodat ze nooit over de knoppen heen vallen. */
+    @media (max-width: 759px) { .toast { bottom: calc(var(--panel) + 14px); } }
 
     .address-pin { position: relative; width: 28px; height: 36px; }
     .address-pin::before { content: ""; position: absolute; left: 4px; top: 1px; width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50% 50% 50% 0; background: var(--brand); box-shadow: 0 2px 6px rgba(0, 0, 0, .35); transform: rotate(-45deg); }
@@ -240,7 +245,6 @@
       .house-overview { min-height: 64px; }
       .label-badge { height: 56px; }
       .action-button { min-height: 44px; }
-      .history summary { min-height: 30px; }
       .empty-state { min-height: 34px; font-size: 11.5px; }
     }
     @media (min-width: 760px) {
@@ -249,8 +253,8 @@
       .house-panel { position: absolute; inset: auto 24px 24px auto; width: 404px; height: auto; min-height: 336px; max-height: calc(100% - 100px); border-radius: 18px; box-shadow: var(--shadow-md); }
       .panel-grip { display: none; }
       .panel-header { flex-basis: 66px; }
-      .panel-content { padding: 16px 18px 13px; }
-      .map-modes { right: 444px; top: 24px; }
+      .panel-content { padding: 16px 18px 20px; }
+      .map-modes { top: 26px; left: calc(24px + min(560px, 100% - 120px) / 2); right: auto; transform: translateX(-50%); }
       .map-float-row { padding: 0 24px 20px; }
       .map-legend { max-width: 46%; }
     }
@@ -263,22 +267,8 @@
     .traffic-status .traffic-dot { flex: 0 0 auto; margin-right: 7px; }
     .traffic-dot-button { display: inline-flex; align-items: center; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
 
-    /* Alleen kansrijk-filter, deurstatus en praatpunt in de detailkaart */
-    .map-mode-tabs { display: flex; gap: 3px; }
-    .map-mode.filter { color: #14532d; }
-    .map-mode.filter.active { color: #fff; background: #15803d; }
+    /* Alleen kansrijk-filter en praatpunt in de detailkaart */
     .pitch-line { margin: 8px 0 0; padding: 7px 9px; border-radius: 9px; color: #1c3d5a; background: #eef5ff; font-size: 11.5px; font-weight: 750; line-height: 1.4; }
-    .door-status { margin-top: 10px; }
-    .door-status-title { display: block; margin-bottom: 5px; color: #6d7c8c; font-size: 10px; font-weight: 850; letter-spacing: .5px; text-transform: uppercase; }
-    .door-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-    .door-pill { min-height: 32px; padding: 0 11px; border: 1px solid #dbe3ec; border-radius: 16px; color: #42566d; background: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
-    .door-pill.active { color: #fff; border-color: transparent; background: #15803d; }
-    .door-pill[data-door="niet-thuis"].active { background: #b45309; }
-    .door-pill[data-door="geen-interesse"].active { background: #b91c1c; }
-    .status-badge-wrap { border: 0 !important; background: transparent !important; }
-    .status-badge { display: grid; place-items: center; width: 18px; height: 18px; border: 2px solid #fff; border-radius: 50%; color: #fff; background: #15803d; box-shadow: 0 1px 4px rgba(0, 0, 0, .35); font-size: 10px; font-weight: 900; line-height: 1; }
-    .status-badge.niet-thuis { background: #b45309; }
-    .status-badge.geen-interesse { background: #b91c1c; }
 
     .auth-screen { position: fixed; z-index: 2000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(150deg, #0e2d54, #1469d2); }
     .auth-card { width: min(420px, 100%); padding: 26px 24px; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(4, 20, 40, .35); }
@@ -1111,15 +1101,6 @@
             <button class="action-button action-woz" id="woz-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>WOZ-waarde checken</button>
             <button class="action-button action-copy" id="copy-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg><span id="copy-label">Kopieer adres</span></button>
           </div>
-          <div class="door-status" id="door-status" hidden>
-            <span class="door-status-title">Deurstatus</span>
-            <div class="door-pills" role="group" aria-label="Deurstatus van deze woning">
-              <button class="door-pill" type="button" data-door="niet-thuis" aria-pressed="false">Niet thuis</button>
-              <button class="door-pill" type="button" data-door="geen-interesse" aria-pressed="false">Geen interesse</button>
-              <button class="door-pill" type="button" data-door="afspraak" aria-pressed="false">Afspraak</button>
-            </div>
-          </div>
-          <details class="history" id="history-details"><summary>Recent bekeken <span id="history-count">(0/10)</span></summary><div class="history-list" id="history-list"></div></details>
         </div>
       </section>
 
