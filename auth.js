@@ -265,7 +265,8 @@
 
   function openTrial() {
     $('trial-form').reset();
-    $('trial-size').value = '11-30';
+    $('trial-runners').value = '15';
+    $('trial-region').value = '';
     $('trial-error').hidden = true;
     $('trial-success').hidden = true;
     if (typeof trialDialog.showModal === 'function') {
@@ -293,19 +294,98 @@
       const email = $('trial-email').value.trim();
       await api('/api/public/trial-request', { method: 'POST', body: JSON.stringify({
         company_name: $('trial-company').value.trim(),
-        registration: $('trial-registration').value.trim(),
         contact_name: $('trial-contact').value.trim(),
+        phone: $('trial-phone').value.trim(),
         email,
-        team_size: $('trial-size').value
+        runners_count: Number($('trial-runners').value) || 0,
+        region: $('trial-region').value,
+        note: $('trial-note').value.trim()
       }) });
       const success = $('trial-success');
       success.hidden = false;
       success.textContent = 'Aanvraag ontvangen. We nemen binnen één werkdag contact op via ' + email + '.';
       $('trial-form').reset();
-      $('trial-size').value = '11-30';
+      $('trial-runners').value = '15';
+      $('trial-region').value = '';
       showToast('Aanvraag verstuurd.');
     } catch (error) {
       showError($('trial-error'), error.message);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
+  // Bètafeedback vanuit de app: categorie, tekst, account en het adres dat openstond.
+  const feedbackDialog = $('feedback-dialog');
+  let feedbackCategory = 'kaart-gps';
+
+  function currentAddressText() {
+    try {
+      const value = JSON.parse(sessionStorage.getItem('huischeck-last-house-v1') || 'null');
+      if (!value || !value.street || !value.number) return '';
+      const number = [value.number, value.letter, value.addition]
+        .filter((part) => String(part || '').trim()).join(' ');
+      return [[value.street, number].filter(Boolean).join(' '), [value.postcode, value.city].filter(Boolean).join(' ')]
+        .filter(Boolean).join(', ');
+    } catch (_) { return ''; }
+  }
+
+  function syncFeedbackTags(active) {
+    document.querySelectorAll('[data-feedback-category]').forEach((button) => {
+      const on = button.dataset.feedbackCategory === active;
+      button.classList.toggle('active', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+  }
+
+  function openFeedback() {
+    if (!state.user) return;
+    $('feedback-form').reset();
+    feedbackCategory = 'kaart-gps';
+    syncFeedbackTags(feedbackCategory);
+    showError($('feedback-error'), '');
+    $('feedback-success').hidden = true;
+    if (typeof feedbackDialog.showModal === 'function') {
+      if (!feedbackDialog.open) feedbackDialog.showModal();
+    } else feedbackDialog.setAttribute('open', '');
+  }
+
+  function closeFeedback() {
+    if (typeof feedbackDialog.close === 'function' && feedbackDialog.open) feedbackDialog.close();
+    else feedbackDialog.removeAttribute('open');
+  }
+
+  document.querySelectorAll('[data-feedback-category]').forEach((button) => button.addEventListener('click', () => {
+    feedbackCategory = button.dataset.feedbackCategory;
+    syncFeedbackTags(feedbackCategory);
+  }));
+  $('feedback-button').addEventListener('click', openFeedback);
+  $('close-feedback').addEventListener('click', closeFeedback);
+  $('cancel-feedback').addEventListener('click', closeFeedback);
+  feedbackDialog.addEventListener('click', (event) => { if (event.target === feedbackDialog) closeFeedback(); });
+
+  $('feedback-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    showError($('feedback-error'), '');
+    const submit = event.target.querySelector('.dialog-save');
+    if (submit) submit.disabled = true;
+    try {
+      await api('/api/feedback', {
+        method: 'POST',
+        body: JSON.stringify({
+          category: feedbackCategory,
+          message: $('feedback-message').value.trim(),
+          current_address: currentAddressText()
+        })
+      });
+      $('feedback-form').reset();
+      const success = $('feedback-success');
+      success.hidden = false;
+      success.textContent = 'Dank je! Je feedback staat bij ons.';
+      window.setTimeout(closeFeedback, 1400);
+      showToast('Feedback verstuurd.');
+    } catch (error) {
+      showError($('feedback-error'), error.message);
     } finally {
       if (submit) submit.disabled = false;
     }
@@ -1478,6 +1558,153 @@
     });
   }
 
+  function shortDate(value) {
+    const time = Date.parse(String(value || ''));
+    if (!Number.isFinite(time)) return '';
+    return new Date(time).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: 'numeric' });
+  }
+
+  async function loadTrialRequests() {
+    const data = await api('/api/trial-requests');
+    const requests = data.requests || [];
+    const container = $('trial-request-rows');
+    container.replaceChildren();
+    if (!requests.length) {
+      const empty = document.createElement('div');
+      empty.className = 'block-empty';
+      empty.textContent = 'Nog geen testaanvragen.';
+      container.appendChild(empty);
+      return;
+    }
+    requests.forEach((request) => {
+      const row = document.createElement('div');
+      row.className = 'request-row';
+      const head = document.createElement('div');
+      head.className = 'request-head';
+      const title = document.createElement('strong');
+      title.textContent = request.company_name;
+      const status = document.createElement('span');
+      const approved = request.status === 'goedgekeurd';
+      status.className = 'request-status' + (approved ? ' done' : '');
+      status.textContent = approved ? 'Omgezet' : 'Nieuw';
+      head.append(title, status);
+      row.appendChild(head);
+
+      const meta = document.createElement('p');
+      meta.className = 'request-meta';
+      meta.textContent = [
+        request.contact_name,
+        request.phone,
+        request.email,
+        request.region,
+        request.runners_count ? request.runners_count + ' lopers' : request.team_size,
+        shortDate(request.created_at)
+      ].filter(Boolean).join(' · ');
+      row.appendChild(meta);
+
+      if (request.note) {
+        const note = document.createElement('p');
+        note.className = 'request-meta';
+        note.textContent = '“' + request.note + '”';
+        row.appendChild(note);
+      }
+
+      if (!approved) {
+        const actions = document.createElement('div');
+        actions.className = 'request-actions';
+        const approve = document.createElement('button');
+        approve.type = 'button';
+        approve.className = 'portal-button primary';
+        approve.textContent = 'Zet om naar bedrijf';
+        approve.addEventListener('click', async () => {
+          showError($('trial-request-error'), '');
+          approve.disabled = true;
+          try {
+            const created = await api('/api/trial-requests', { method: 'PATCH', body: JSON.stringify({ id: request.id }) });
+            await Promise.all([loadTrialRequests(), loadCompanies()]);
+            showToast('Bedrijf ' + created.prefix + ' klaar · inloggen als ' + created.username + ' met wachtwoord huischeck.');
+          } catch (error) {
+            showError($('trial-request-error'), error.message);
+          } finally {
+            approve.disabled = false;
+          }
+        });
+        actions.appendChild(approve);
+        row.appendChild(actions);
+      }
+      container.appendChild(row);
+    });
+  }
+
+  const FEEDBACK_LABELS = {
+    'kaart-gps': 'Kaart / GPS',
+    'energielabel-woz': 'Energielabel / WOZ',
+    gemeenteregels: 'Gemeenteregels',
+    idee: 'Idee',
+    overig: 'Overig'
+  };
+
+  async function loadOwnerFeedback() {
+    const data = await api('/api/feedback');
+    const entries = data.feedback || [];
+    const container = $('feedback-rows');
+    container.replaceChildren();
+    if (!entries.length) {
+      const empty = document.createElement('div');
+      empty.className = 'block-empty';
+      empty.textContent = 'Nog geen feedback ontvangen.';
+      container.appendChild(empty);
+      return;
+    }
+    entries.slice(0, 80).forEach((entry) => {
+      const row = document.createElement('div');
+      row.className = 'feedback-row';
+      const head = document.createElement('div');
+      head.className = 'request-head';
+      const tag = document.createElement('span');
+      tag.className = 'feedback-tag-line';
+      tag.textContent = FEEDBACK_LABELS[entry.category] || 'Overig';
+      const who = document.createElement('strong');
+      who.textContent = entry.username || entry.tenant_prefix || 'Onbekend';
+      const status = document.createElement('span');
+      const handled = entry.status === 'behandeld';
+      status.className = 'request-status' + (handled ? ' done' : '');
+      status.textContent = handled ? 'Behandeld' : 'Nieuw';
+      head.append(tag, who, status);
+      row.appendChild(head);
+
+      const copy = document.createElement('p');
+      copy.className = 'feedback-copy';
+      copy.textContent = entry.message;
+      row.appendChild(copy);
+
+      const meta = document.createElement('p');
+      meta.className = 'request-meta';
+      meta.textContent = [entry.tenant_prefix, entry.current_address, shortDate(entry.created_at)].filter(Boolean).join(' · ');
+      row.appendChild(meta);
+
+      if (!handled) {
+        const actions = document.createElement('div');
+        actions.className = 'request-actions';
+        const done = document.createElement('button');
+        done.type = 'button';
+        done.className = 'portal-button';
+        done.textContent = 'Markeer als behandeld';
+        done.addEventListener('click', async () => {
+          try {
+            await api('/api/feedback', { method: 'PATCH', body: JSON.stringify({ id: entry.id }) });
+            await loadOwnerFeedback();
+          } catch (error) {
+            showError($('owner-feedback-error'), error.message);
+          }
+        });
+        actions.appendChild(done);
+        row.appendChild(actions);
+      }
+      container.appendChild(row);
+    });
+  }
+
   function openManager() {
     if (!['manager', 'owner'].includes(state.user?.role)) return;
     hidePortals();
@@ -1503,6 +1730,8 @@
     showError($('owner-role-error'), '');
     renderOwnerRole();
     loadCompanies().catch((error) => showError($('owner-error'), error.message));
+    loadTrialRequests().catch((error) => showError($('trial-request-error'), error.message));
+    loadOwnerFeedback().catch((error) => showError($('owner-feedback-error'), error.message));
   }
 
   function backToMap() {

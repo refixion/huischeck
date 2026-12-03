@@ -6,10 +6,24 @@
   <meta name="theme-color" content="#1D4ED8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <meta name="description" content="Bekijk BAG-woningen en energielabels direct onderweg.">
+  <meta name="description" content="HuisCheck toont bouwjaar, energielabel, WOZ en gemeentelijke subsidieregels op één live kaart voor deur-aan-deur salesteams.">
+  <meta name="robots" content="index,follow">
+  <link rel="canonical" href="https://gethuischeck.nl/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="HuisCheck">
+  <meta property="og:locale" content="nl_NL">
+  <meta property="og:title" content="HuisCheck — energielabel, bouwjaar en WOZ op één kaart">
+  <meta property="og:description" content="Check op straat of een woning kansrijk is: energielabel, bouwjaar, WOZ en de subsidieregels van de gemeente. Naast Briggs & Walkers, zonder dubbele invoer.">
+  <meta property="og:url" content="https://gethuischeck.nl/">
+  <meta property="og:image" content="https://gethuischeck.nl/apple-touch-icon.png">
+  <meta property="og:image:alt" content="HuisCheck-logo">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="HuisCheck — energielabel, bouwjaar en WOZ op één kaart">
+  <meta name="twitter:description" content="Stop met losse tabbladen op straat. Check subsidie, label en bouwjaar in één tik.">
+  <meta name="twitter:image" content="https://gethuischeck.nl/apple-touch-icon.png">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
-  <title>HuisCheck — Energielabel &amp; WOZ</title>
+  <title>HuisCheck — energielabel, bouwjaar en WOZ op één kaart</title>
   <style>
     :root {
       color-scheme: light;
@@ -61,6 +75,9 @@
     .topbar-button { display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 1px solid rgba(255, 255, 255, .2); border-radius: 11px; color: #fff; background: rgba(255, 255, 255, .1); cursor: pointer; }
     .topbar-button svg { width: 19px; height: 19px; }
     .topbar-button:active { background: rgba(255, 255, 255, .2); }
+    .topbar-feedback { display: inline-flex; flex: 0 0 auto; align-items: center; min-height: 34px; padding: 0 11px; border: 1px solid rgba(255, 255, 255, .24); border-radius: 18px; color: #fff; background: rgba(255, 255, 255, .08); font-size: 11px; font-weight: 800; white-space: nowrap; cursor: pointer; }
+    .topbar-feedback:active { background: rgba(255, 255, 255, .2); }
+    @media (max-width: 520px) { .topbar-feedback { padding: 0 8px; font-size: 10.5px; } }
 
     .map-wrap { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; overflow: hidden; }
     #map { position: absolute; inset: 0; background: #edf0f3; }
@@ -632,6 +649,21 @@
     .company-plan input[type=number] { width: 82px; height: 32px; padding: 0 8px; border: 1px solid #cbd6e1; border-radius: 8px; font-size: 12px; }
     .company-plan select { height: 32px; }
     .company-plan .company-save { min-height: 32px; padding: 0 10px; font-size: 10.5px; }
+    .feedback-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .feedback-tag { min-height: 34px; padding: 0 11px; border: 1px solid #dbe3ec; border-radius: 17px; color: #42566d; background: #fff; font-size: 11.5px; font-weight: 800; cursor: pointer; }
+    .feedback-tag.active { color: #fff; border-color: var(--brand); background: var(--brand); }
+    #feedback-message, #trial-note { width: 100%; padding: 10px 12px; border: 1px solid #cbd6e1; border-radius: 11px; color: var(--ink); background: #fff; font: inherit; font-size: 16px; line-height: 1.4; resize: vertical; }
+    #feedback-message:focus, #trial-note:focus { border-color: var(--brand); outline: none; box-shadow: 0 0 0 3px rgba(20, 105, 210, .15); }
+    .request-row, .feedback-row { padding: 11px 0; border-bottom: 1px solid var(--line); }
+    .request-row:last-child, .feedback-row:last-child { border-bottom: 0; }
+    .request-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+    .request-head strong { color: var(--navy); font-size: 13px; font-weight: 850; }
+    .request-status { padding: 3px 8px; border-radius: 10px; color: #7a5100; background: #fff3cd; font-size: 10px; font-weight: 850; }
+    .request-status.done { color: #177245; background: #e7f7ed; }
+    .request-meta { margin: 4px 0 0; color: #52657a; font-size: 11.5px; line-height: 1.5; }
+    .request-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .feedback-copy { margin: 6px 0 0; color: #26394f; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+    .feedback-tag-line { display: inline-block; margin-right: 6px; padding: 2px 7px; border-radius: 8px; color: #145ea8; background: #e8f2ff; font-size: 10px; font-weight: 850; }
     .trial-success { margin-top: 10px; padding: 12px; border: 1px solid #9ed7b6; border-radius: 10px; color: #12603a; background: #e7f7ee; font-size: 12.5px; font-weight: 700; line-height: 1.5; }
 
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
@@ -651,7 +683,7 @@
     <main class="landing-main">
       <section class="landing-hero">
         <div class="landing-hero-copy">
-          <p class="landing-badge">Exclusief voor deur-aan-deur salesteams · beperkt aantal regio-plekken</p>
+          <p class="landing-badge">Besloten testfase · nu gratis toegang voor eerste testteams</p>
           <h1>Stop met losse tabbladen op straat. Check energielabel, bouwjaar en WOZ in één tik.</h1>
           <p class="landing-lead">Geen gedoe meer met postcode inkloppen op de ene site en straatnaam overtypen op de andere. HuisCheck toont direct bouwjaar, energielabel en gemeentelijke subsidieregels op één live kaart naast Briggs &amp; Walkers — inclusief 1-klik WOZ-check met het volledige adres direct op je klembord.</p>
           <div class="landing-actions">
@@ -963,6 +995,8 @@
         <p class="mrr-note" id="owner-mrr-note">Actieve, betalende teampakketten per maand.</p>
       </div>
       <div class="portal-grid"><div class="portal-card wide"><h2>Alle tenants</h2><p class="dialog-description" id="owner-summary"></p><div id="company-rows"></div><p class="portal-error" id="owner-error" hidden></p></div>
+      <div class="portal-card wide"><h2>Testaanvragen</h2><p class="dialog-description">Aanvragen voor gratis testtoegang. Zet een aanvraag om naar een bedrijf met één manageraccount; het startwachtwoord is daarna huischeck.</p><div id="trial-request-rows"></div><p class="portal-error" id="trial-request-error" hidden></p></div>
+      <div class="portal-card wide"><h2>Feedback uit de app</h2><p class="dialog-description">Wat testers op straat tegenkomen, met hun account en het adres dat openstond.</p><div id="feedback-rows"></div><p class="portal-error" id="owner-feedback-error" hidden></p></div>
       <div class="portal-card owner-role-card"><h2>Mijn rol</h2><p>Je owner-toegang en dit portaal blijven staan, ook als je als rep werkt.</p><div class="role-choice" role="group" aria-label="Mijn rol"><button class="role-choice-pill" type="button" data-owner-role="rep">Rep · Verkoper</button><button class="role-choice-pill" type="button" data-owner-role="manager">Manager</button></div><p class="portal-error" id="owner-role-error" hidden></p></div>
       <div class="portal-card"><h2>Nieuw bedrijf</h2><form id="company-form">
         <label class="field-label" for="new-name">Bedrijfsnaam</label><input id="new-name" placeholder="Bedrijf B.V." required>
@@ -983,6 +1017,7 @@
         <button class="role-pill" id="pill-manager" type="button" hidden>Manager</button>
         <button class="role-pill" id="pill-owner" type="button" hidden>Owner</button>
       </div>
+      <button class="topbar-feedback" id="feedback-button" type="button" aria-haspopup="dialog">Feedback</button>
       <div class="user-menu-wrap">
         <button class="user-badge" id="user-badge" type="button" aria-label="Gebruikersmenu"><span class="avatar" id="user-avatar">H</span><span id="user-name">Gebruiker</span></button>
         <div class="user-menu" id="user-menu" hidden>
@@ -1078,22 +1113,41 @@
   <dialog id="trial-dialog" class="sheet-dialog" aria-labelledby="trial-dialog-title">
     <form class="sheet-form" id="trial-form">
       <header class="sheet-head">
-        <h2 id="trial-dialog-title">Vraag teamtoegang aan</h2>
+        <h2 id="trial-dialog-title">Vraag gratis testtoegang aan</h2>
         <button class="dialog-close" id="close-trial" type="button" aria-label="Sluiten">×</button>
       </header>
       <div class="sheet-body">
-        <p class="dialog-description">Vraag teamtoegang aan. We nemen binnen één werkdag contact op, maken je bedrijf aan en zetten je team klaar voor 14 dagen gratis testen.</p>
-        <label class="field-label" for="trial-company">Bedrijfsnaam</label>
+        <p class="dialog-description">Test HuisCheck nu tijdelijk gratis met jouw team in ruil voor feedback. Na de testfase houden vroege testers voorrang op hun regio en zetten ze het Founding Partner tarief vast.</p>
+        <label class="field-label" for="trial-company">Bedrijfsnaam / Teamnaam</label>
         <input id="trial-company" autocomplete="organization" placeholder="Bijv. Solisolatie B.V." required>
-        <label class="field-label" for="trial-registration">KvK-nummer of website</label>
-        <input id="trial-registration" autocomplete="off" autocapitalize="none" placeholder="Bijv. 81234567 of solisolatie.nl" required>
+        <label class="field-label" for="trial-contact">Naam contactpersoon</label>
+        <input id="trial-contact" autocomplete="name" placeholder="Bijv. Thomas Prins" required>
         <div class="sheet-pair">
-          <div><label class="field-label" for="trial-contact">Contactpersoon</label><input id="trial-contact" autocomplete="name" placeholder="Bijv. Thomas Prins" required></div>
-          <div><label class="field-label" for="trial-size">Teamgrootte</label><select id="trial-size"><option value="1-10">1 tot 10 teamleden</option><option value="11-30">11 tot 30 teamleden</option><option value="31-75">31 tot 75 teamleden</option><option value="75+">Meer dan 75 teamleden</option></select></div>
+          <div><label class="field-label" for="trial-phone">Telefoon of WhatsApp</label><input id="trial-phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="06 12 34 56 78" required></div>
+          <div><label class="field-label" for="trial-runners">Aantal lopers</label><input id="trial-runners" type="number" min="1" max="200" step="1" value="15" required></div>
         </div>
-        <label class="field-label" for="trial-email">Werk e-mailadres</label>
-        <input id="trial-email" type="email" autocomplete="email" placeholder="naam@bedrijf.nl" required>
-        <p class="planner-member-hint">Je hoort binnen één werkdag van ons. We maken geen account aan zonder jouw akkoord.</p>
+        <label class="field-label" for="trial-email">E-mailadres</label>
+        <input id="trial-email" type="email" autocomplete="email" autocapitalize="none" placeholder="naam@bedrijf.nl" required>
+        <label class="field-label" for="trial-region">Actieve regio / provincie</label>
+        <select id="trial-region" required>
+          <option value="">Kies je regio</option>
+          <option value="Noord-Holland">Noord-Holland</option>
+          <option value="Zuid-Holland">Zuid-Holland</option>
+          <option value="Utrecht">Utrecht</option>
+          <option value="Noord-Brabant">Noord-Brabant</option>
+          <option value="Gelderland">Gelderland</option>
+          <option value="Overijssel">Overijssel</option>
+          <option value="Friesland">Friesland</option>
+          <option value="Groningen">Groningen</option>
+          <option value="Drenthe">Drenthe</option>
+          <option value="Flevoland">Flevoland</option>
+          <option value="Zeeland">Zeeland</option>
+          <option value="Limburg">Limburg</option>
+          <option value="Heel Nederland">Heel Nederland</option>
+        </select>
+        <label class="field-label" for="trial-note">Korte toelichting (optioneel)</label>
+        <textarea id="trial-note" rows="3" maxlength="600" placeholder="Bijv. we lopen vooral Alkmaar en Schagen"></textarea>
+        <p class="planner-member-hint">Je hoort binnen één werkdag van ons. We maken pas een account aan na jouw akkoord.</p>
         <p class="portal-error" id="trial-error" hidden></p>
         <p class="trial-success" id="trial-success" hidden></p>
       </div>
@@ -1172,6 +1226,23 @@
       </ol>
       <button class="portal-button primary install-close" id="install-close" type="button">Begrepen / Sluiten</button>
     </div>
+  </dialog>
+  <dialog id="feedback-dialog" aria-labelledby="feedback-title">
+    <form class="dialog-content" id="feedback-form">
+      <div class="dialog-heading"><h2 id="feedback-title">Wat kan er beter op straat?</h2><button class="dialog-close" id="close-feedback" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Eén regel is genoeg. We lezen alles zelf en nemen het mee in de testfase.</p>
+      <div class="feedback-tags" role="group" aria-label="Categorie">
+        <button class="feedback-tag active" type="button" data-feedback-category="kaart-gps" aria-pressed="true">Kaart / GPS</button>
+        <button class="feedback-tag" type="button" data-feedback-category="energielabel-woz" aria-pressed="false">Energielabel / WOZ</button>
+        <button class="feedback-tag" type="button" data-feedback-category="gemeenteregels" aria-pressed="false">Gemeenteregels</button>
+        <button class="feedback-tag" type="button" data-feedback-category="idee" aria-pressed="false">Idee</button>
+      </div>
+      <label class="field-label" for="feedback-message">Jouw feedback</label>
+      <textarea id="feedback-message" rows="4" maxlength="2000" placeholder="Bijv. de kaart laadt traag als ik inzoom" required></textarea>
+      <p class="portal-error" id="feedback-error" hidden></p>
+      <p class="trial-success" id="feedback-success" hidden></p>
+      <div class="dialog-actions"><button class="dialog-cancel" id="cancel-feedback" type="button">Annuleren</button><button class="dialog-save" type="submit">Versturen</button></div>
+    </form>
   </dialog>
   <dialog id="password-dialog" aria-labelledby="password-title">
     <form class="dialog-content" id="password-form">

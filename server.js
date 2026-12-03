@@ -297,25 +297,189 @@ async function authHandler(request, response, url) {
   sendJson(response, 404, { error: 'Onbekende authenticatieroute.' });
 }
 
-// B2B-aanvraag voor een proefperiode: geen direct account, een manager neemt contact op.
+// Aanvraag voor gratis testtoegang: geen direct account, de owner zet de aanvraag om.
 async function trialRequestHandler(request, response) {
   if (request.method !== 'POST') { sendJson(response, 405, { error: 'Methode niet toegestaan.' }); return; }
   const body = await readBody(request);
   const companyName = String(body.company_name || '').trim().slice(0, 80);
-  const registration = String(body.registration || '').trim().slice(0, 120);
   const contactName = String(body.contact_name || '').trim().slice(0, 80);
+  const phone = String(body.phone || '').trim().slice(0, 40);
   const email = String(body.email || '').trim().slice(0, 120);
-  const teamSize = String(body.team_size || '').trim().slice(0, 40);
-  if (companyName.length < 2 || !registration || contactName.length < 2
-    || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email) || !teamSize) {
-    sendJson(response, 400, { error: 'Vul bedrijfsnaam, KvK of website, contactpersoon, e-mailadres en teamgrootte in.' });
+  const region = String(body.region || '').trim().slice(0, 80);
+  const note = String(body.note || '').trim().slice(0, 600);
+  const runners = Number(body.runners_count || body.runners || 0);
+  if (companyName.length < 2 || contactName.length < 2
+    || phone.replace(/[^\d]/g, '').length < 6
+    || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)
+    || !region || !Number.isFinite(runners) || runners < 1 || runners > 200) {
+    sendJson(response, 400, {
+      error: 'Vul bedrijfsnaam, contactpersoon, telefoonnummer, e-mailadres, aantal lopers en regio in.'
+    });
     return;
   }
   await db('trial_requests', {
-    columns: 'company_name,registration,contact_name,email,team_size',
-    values: JSON.stringify([{ company_name: companyName, registration, contact_name: contactName, email, team_size: teamSize }])
+    columns: 'company_name,registration,contact_name,email,team_size,phone,region,note,runners_count',
+    values: JSON.stringify([{
+      company_name: companyName,
+      registration: '',
+      contact_name: contactName,
+      email,
+      team_size: String(Math.round(runners)),
+      phone,
+      region,
+      note,
+      runners_count: Math.round(runners)
+    }])
   });
   sendJson(response, 201, { ok: true });
+}
+
+// Unieke bedrijfsprefix voor een testteam, afgeleid van de bedrijfsnaam.
+async function uniquePrefix(base) {
+  const cleaned = String(base || '').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8);
+  const root = cleaned.length >= 2 ? cleaned : 'team';
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const candidate = (attempt === 0 ? root : root + String(attempt + 1)).slice(0, 12);
+    const exists = await db('companies', { prefix: 'eq.' + candidate, select: 'id', limit: '1' });
+    if (!exists.length) return candidate;
+  }
+  return ('team' + Date.now().toString().slice(-5)).slice(0, 12);
+}
+
+// Zet een goedgekeurde testaanvraag om naar een tenant met één manageraccount.
+async function createBetaTenant(trial, body) {
+  const name = String(body.name || trial.company_name || '').trim().slice(0, 80) || 'Testteam';
+  const prefix = await uniquePrefix(body.prefix || trial.company_name || name);
+  const planName = PLAN_NAMES.includes(String(body.plan_name)) ? String(body.plan_name) : 'Proefperiode';
+  const requestedSeats = Number(body.max_seats);
+  const seats = Number.isFinite(requestedSeats) && requestedSeats > 0
+    ? Math.min(999, Math.round(requestedSeats))
+    : (PLAN_SEATS[planName] || Number(trial.runners_count) || 30);
+  const requestedPrice = Number(body.monthly_price);
+  const price = Number.isFinite(requestedPrice) && requestedPrice >= 0 ? Math.round(requestedPrice * 100) / 100 : 0;
+  const created = await db('companies', {
+    columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,contact_email,trial_ends_at',
+    values: JSON.stringify([{
+      prefix,
+      name,
+      plan: planName === 'Gratis - Partner' || planName === 'Proefperiode' ? 'free' : 'paid',
+      plan_name: planName,
+      max_seats: seats,
+      monthly_price: price,
+      price_per_user: 0,
+      active: true,
+      contact_email: String(trial.email || '').slice(0, 120),
+      trial_ends_at: new Date(Date.now() + 30 * 86400000).toISOString()
+    }]),
+    select: 'id,prefix,name,plan_name,max_seats,monthly_price'
+  });
+  const company = created[0];
+  const parts = String(trial.contact_name || '').trim().split(/\s+/).filter(Boolean);
+  const firstName = parts.shift() || 'Manager';
+  const lastName = parts.join(' ');
+  const code = suggestCode(firstName, lastName) || 'manager';
+  const username = prefix + '-' + code;
+  const member = await db('users', {
+    columns: 'company_id,username,password_hash,role,active,code,first_name,last_name',
+    values: JSON.stringify([{
+      company_id: company.id,
+      username,
+      password_hash: 'pending',
+      role: 'manager',
+      active: true,
+      code,
+      first_name: firstName,
+      last_name: lastName
+    }]),
+    select: 'id,username,role,code,first_name,last_name'
+  });
+  try {
+    await rpc('set_user_password', { user_id: member[0].id, password: 'huischeck' });
+  } catch (error) {
+    await db('companies', { id: 'eq.' + company.id, method: 'delete' }).catch(() => {});
+    throw error;
+  }
+  return { company, member: member[0], prefix, username };
+}
+
+async function trialAdminHandler(request, response, url, user) {
+  if (!user.is_owner) { sendJson(response, 403, { error: 'Alleen owners.' }); return; }
+  if (request.method === 'GET') {
+    const rows = await db('trial_requests', {
+      select: 'id,company_name,contact_name,email,phone,region,note,runners_count,team_size,status,created_at',
+      order: 'created_at.desc',
+      limit: '100'
+    });
+    sendJson(response, 200, { requests: rows });
+    return;
+  }
+  if (request.method === 'PATCH') {
+    const body = await readBody(request);
+    const id = String(body.id || '');
+    if (!id) { sendJson(response, 400, { error: 'Geen aanvraag opgegeven.' }); return; }
+    const rows = await db('trial_requests', { id: 'eq.' + id, select: '*', limit: '1' });
+    const trial = rows[0];
+    if (!trial) { sendJson(response, 404, { error: 'Aanvraag niet gevonden.' }); return; }
+    if (trial.status === 'goedgekeurd') {
+      sendJson(response, 409, { error: 'Deze aanvraag is al omgezet naar een bedrijf.' });
+      return;
+    }
+    const created = await createBetaTenant(trial, body);
+    await db('trial_requests', { id: 'eq.' + id, method: 'patch', body: JSON.stringify({ status: 'goedgekeurd' }) });
+    sendJson(response, 201, {
+      ok: true,
+      company: created.company,
+      member: created.member,
+      prefix: created.prefix,
+      username: created.username,
+      initial_password: 'huischeck'
+    });
+    return;
+  }
+  sendJson(response, 405, { error: 'Methode niet toegestaan.' });
+}
+
+const FEEDBACK_CATEGORIES = ['kaart-gps', 'energielabel-woz', 'gemeenteregels', 'idee', 'overig'];
+
+async function feedbackHandler(request, response, url, user) {
+  if (request.method === 'POST') {
+    const body = await readBody(request);
+    const message = String(body.message || '').trim().slice(0, 2000);
+    const category = FEEDBACK_CATEGORIES.includes(String(body.category)) ? String(body.category) : 'overig';
+    if (message.length < 3) { sendJson(response, 400, { error: 'Schrijf kort op wat er beter kan.' }); return; }
+    await db('feedback', {
+      columns: 'company_id,tenant_prefix,username,category,message,current_address',
+      values: JSON.stringify([{
+        company_id: user.company_id,
+        tenant_prefix: String(user.company?.prefix || ''),
+        username: user.username,
+        category,
+        message,
+        current_address: String(body.current_address || '').slice(0, 200)
+      }])
+    });
+    sendJson(response, 201, { ok: true });
+    return;
+  }
+  if (!user.is_owner) { sendJson(response, 403, { error: 'Alleen owners.' }); return; }
+  if (request.method === 'GET') {
+    const rows = await db('feedback', {
+      select: 'id,tenant_prefix,username,category,message,current_address,status,created_at',
+      order: 'created_at.desc',
+      limit: '150'
+    });
+    sendJson(response, 200, { feedback: rows });
+    return;
+  }
+  if (request.method === 'PATCH') {
+    const body = await readBody(request);
+    const id = String(body.id || '');
+    if (!id) { sendJson(response, 400, { error: 'Geen feedback opgegeven.' }); return; }
+    await db('feedback', { id: 'eq.' + id, method: 'patch', body: JSON.stringify({ status: 'behandeld' }) });
+    sendJson(response, 200, { ok: true });
+    return;
+  }
+  sendJson(response, 405, { error: 'Methode niet toegestaan.' });
 }
 
 function normalizeCustomRules(value) {
@@ -1318,6 +1482,18 @@ const server = http.createServer(async (request, response) => {
       const user = await ensureUser(request, response);
       if (!user) return;
       await companiesHandler(request, response, user);
+      return;
+    }
+    if (url.pathname === '/api/trial-requests') {
+      const user = await ensureUser(request, response);
+      if (!user) return;
+      await trialAdminHandler(request, response, url, user);
+      return;
+    }
+    if (url.pathname === '/api/feedback') {
+      const user = await ensureUser(request, response);
+      if (!user) return;
+      await feedbackHandler(request, response, url, user);
       return;
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
