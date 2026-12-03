@@ -142,7 +142,6 @@
   const wozButton = document.getElementById('woz-button');
   const copyButton = document.getElementById('copy-button');
   const copyLabel = document.getElementById('copy-label');
-  const pitchLine = document.getElementById('pitch-line');
   const prevButton = document.getElementById('prev-house');
   const nextButton = document.getElementById('next-house');
   const legend = document.getElementById('map-legend');
@@ -319,7 +318,6 @@
     wozData = null;
     rentalHint = null;
     renderInsights();
-    renderPitch();
     loadEnergyLabel(house);
     loadWozValue(house);
     loadRentalHint(house);
@@ -475,7 +473,6 @@
     neighbourKey = '';
     neighbourList = [];
     renderInsights();
-    renderPitch();
     clearWozSlot();
     neighbourIndex = -1;
     updateNavButtons();
@@ -1271,7 +1268,6 @@
 
   function renderInsights() {
     insightBadges.replaceChildren();
-    renderPitch();
     const traffic = document.getElementById('traffic-status');
     const dot = document.getElementById('traffic-dot');
     const text = document.getElementById('traffic-text');
@@ -2222,29 +2218,6 @@
     mapInteracted = true;
     map.flyTo([currentPosition.lat, currentPosition.lng], Math.max(map.getZoom(), 17), { duration: .5 });
   });
-
-  // ---- Praatpunt op de stoep ----
-
-  function pitchForHouse(house, label) {
-    const year = String(house.buildingYear || '').trim();
-    const grade = String(label || '').toUpperCase();
-    const age = year ? 'Woning uit ' + year : 'Deze woning';
-    if (/^[EFG]$/.test(grade)) return age + ' met label ' + grade + ' — sterk aanknopingspunt voor isolatie met gemeentesubsidie.';
-    if (/^A(\+{1,4})?$/.test(grade) || grade === 'B') return 'Nieuwer pand (label ' + grade + ') — minder kansrijk, snel doorlopen.';
-    if (/^[CD]$/.test(grade)) return age + ' met label ' + grade + ' — check de slechte bouwdelen en de gemeentegrens.';
-    return 'Nog geen energielabel bekend — vraag naar bouwjaar, glas en isolatie.';
-  }
-
-  function renderPitch() {
-    if (!pitchLine) return;
-    if (!selectedHouse) {
-      pitchLine.hidden = true;
-      pitchLine.textContent = '';
-      return;
-    }
-    pitchLine.textContent = pitchForHouse(selectedHouse, currentLabel());
-    pitchLine.hidden = false;
-  }
 
   let sessionStarted = false;
   window.addEventListener('huischeck:session', (event) => {

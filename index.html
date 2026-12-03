@@ -114,7 +114,7 @@
 
     .house-panel { position: relative; z-index: 1000; flex: 0 0 auto; display: flex; flex-direction: column; width: 100%; height: var(--panel); min-height: var(--panel-min); max-height: 52vh; overflow: hidden; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(13, 27, 44, .12); }
     .panel-grip { flex: 0 0 auto; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: #d9e1ea; }
-    .panel-header { flex: 0 0 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); background: #fff; }
+    .panel-header { flex: 0 0 auto; min-height: 56px; display: flex; align-items: center; gap: 10px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: #fff; }
     .heading-block { min-width: 0; flex: 1; }
     .heading-kicker { margin-bottom: 2px; color: var(--brand); font-size: 10px; font-weight: 850; letter-spacing: 1px; text-transform: uppercase; }
     .street-heading { margin: 0; overflow: hidden; color: var(--ink); font-size: clamp(17px, 4.6vw, 21px); font-weight: 800; line-height: 1.2; letter-spacing: -.2px; text-overflow: ellipsis; white-space: nowrap; }
@@ -144,7 +144,7 @@
     .woz-latest { color: #8b98a6; font-size: 10px; font-weight: 700; line-height: 1.15; }
     .woz-slot.woz-loading .woz-main { color: #6d7c8b; font-size: 10px; font-weight: 700; }
     .woz-slot.woz-missing .woz-main { color: #8592a0; font-size: 10.5px; font-weight: 800; }
-    .meta-location { color: #172b42; font-size: 16px; font-weight: 800; line-height: 1.25; letter-spacing: -.1px; }
+    .meta-location { margin-top: 3px; color: #172b42; font-size: 13.5px; font-weight: 750; line-height: 1.25; letter-spacing: -.1px; }
     .meta-year { margin-top: 4px; color: #6b7a89; font-size: 12px; font-weight: 600; }
     .insight-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
     .insight-badge { display: inline-flex; align-items: center; max-width: 100%; min-height: 22px; padding: 3px 8px; border: 0; border-radius: 7px; font-size: 10.5px; font-weight: 750; line-height: 1.25; }
@@ -186,7 +186,7 @@
     .region-visits { margin-top: 5px; color: #6b7a89; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
     @media (min-width: 760px) { .region-card { top: 88px; left: 24px; } }
 
-    .action-buttons { position: relative; z-index: 1; display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+    .action-buttons { display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
     .action-button { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 800; line-height: 1.2; text-align: center; white-space: nowrap; cursor: pointer; transition: transform .12s ease, background .15s ease; }
     .action-button svg { flex: 0 0 auto; width: 17px; height: 17px; }
     .action-woz { color: #fff; background: var(--brand); box-shadow: 0 4px 12px rgba(20, 105, 210, .22); }
@@ -240,7 +240,7 @@
 
     @media (max-height: 700px) {
       :root { --panel-min: 220px; }
-      .panel-header { flex-basis: 52px; }
+      .panel-header { min-height: 52px; }
       .panel-content { padding-top: 9px; }
       .house-overview { min-height: 64px; }
       .label-badge { height: 56px; }
@@ -252,7 +252,7 @@
       .center-button { right: 24px; bottom: 24px; }
       .house-panel { position: absolute; inset: auto 24px 24px auto; width: 404px; height: auto; min-height: 336px; max-height: calc(100% - 100px); border-radius: 18px; box-shadow: var(--shadow-md); }
       .panel-grip { display: none; }
-      .panel-header { flex-basis: 66px; }
+      .panel-header { min-height: 66px; }
       .panel-content { padding: 16px 18px 24px; }
       .map-modes { top: 26px; left: calc(24px + min(560px, 100% - 120px) / 2); right: auto; transform: translateX(-50%); }
       .map-float-row { padding: 0 24px 20px; }
@@ -266,9 +266,6 @@
     .traffic-status { display: flex; align-items: center; min-height: 22px; margin-top: 6px; color: #2b3e52; font-size: 11.5px; font-weight: 800; line-height: 1.25; }
     .traffic-status .traffic-dot { flex: 0 0 auto; margin-right: 7px; }
     .traffic-dot-button { display: inline-flex; align-items: center; min-width: 0; padding: 0; border: 0; color: inherit; background: transparent; font: inherit; text-align: left; cursor: pointer; }
-
-    /* Alleen kansrijk-filter en praatpunt in de detailkaart */
-    .pitch-line { margin: 8px 0 0; padding: 7px 9px; border-radius: 9px; color: #1c3d5a; background: #eef5ff; font-size: 11.5px; font-weight: 750; line-height: 1.4; }
 
     .auth-screen { position: fixed; z-index: 2000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 20px; background: linear-gradient(150deg, #0e2d54, #1469d2); }
     .auth-card { width: min(420px, 100%); padding: 26px 24px; border-radius: 18px; background: #fff; box-shadow: 0 24px 70px rgba(4, 20, 40, .35); }
@@ -1078,6 +1075,8 @@
           <div class="heading-block">
             <div class="heading-kicker">HuisCheck</div>
             <h1 class="street-heading" id="street-heading">Kies een woning</h1>
+            <div class="meta-location" id="meta-location">Zoek of tik op een woning</div>
+            <div class="meta-year" id="meta-year">Bouwjaar wordt getoond als het bekend is</div>
           </div>
           <div class="neighbour-nav" role="group" aria-label="Ander huis in dezelfde straat">
             <button class="nav-button" id="prev-house" type="button" aria-label="Vorig huis in de straat" title="Vorig huis" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -1089,9 +1088,6 @@
             <div class="label-badge label-none" id="label-badge" aria-label="Energielabel">Geen label</div>
             <div class="house-meta">
               <div class="meta-kicker-row"><div class="meta-kicker">Energielabel</div><div class="woz-slot" id="woz-slot" hidden aria-live="polite"><span class="woz-main" id="woz-main"></span><span class="woz-latest" id="woz-latest"></span></div></div>
-              <div class="meta-location" id="meta-location">Zoek of tik op een woning</div>
-              <div class="meta-year" id="meta-year">Bouwjaar wordt getoond als het bekend is</div>
-              <p class="pitch-line" id="pitch-line" hidden></p>
               <div class="insight-badges" id="insight-badges" aria-live="polite"></div>
               <div class="traffic-status" id="traffic-status" hidden><button class="traffic-dot-button" id="traffic-button" type="button"><span class="traffic-dot dot-gray" id="traffic-dot"></span><span id="traffic-text"></span></button></div>
             </div>
