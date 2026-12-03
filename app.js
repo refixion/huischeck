@@ -476,7 +476,6 @@
     neighbourList = [];
     renderInsights();
     renderPitch();
-    renderDoorStatus();
     clearWozSlot();
     neighbourIndex = -1;
     updateNavButtons();
@@ -2224,7 +2223,7 @@
     map.flyTo([currentPosition.lat, currentPosition.lng], Math.max(map.getZoom(), 17), { duration: .5 });
   });
 
-  // ---- Praatpunt op de stoep, deurstatus en statusbadges op de kaart ----
+  // ---- Praatpunt op de stoep ----
 
   function pitchForHouse(house, label) {
     const year = String(house.buildingYear || '').trim();

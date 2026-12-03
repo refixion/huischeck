@@ -112,7 +112,7 @@
     .map-float-row > .center-button { pointer-events: auto; }
     .map-float-row > .map-legend { pointer-events: none; }
 
-    .house-panel { position: relative; z-index: 600; flex: 0 0 auto; display: flex; flex-direction: column; width: 100%; height: var(--panel); min-height: var(--panel-min); max-height: 52vh; overflow: hidden; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(13, 27, 44, .12); }
+    .house-panel { position: relative; z-index: 1000; flex: 0 0 auto; display: flex; flex-direction: column; width: 100%; height: var(--panel); min-height: var(--panel-min); max-height: 52vh; overflow: hidden; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -6px 24px rgba(13, 27, 44, .12); }
     .panel-grip { flex: 0 0 auto; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 4px; background: #d9e1ea; }
     .panel-header { flex: 0 0 56px; display: flex; align-items: center; gap: 10px; padding: 0 16px; border-bottom: 1px solid var(--line); background: #fff; }
     .heading-block { min-width: 0; flex: 1; }
@@ -124,7 +124,7 @@
     .nav-button:active { background: #e7eef6; border-color: #cdd9e5; }
     .nav-button:disabled { opacity: .32; cursor: default; }
 
-    .panel-content { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
+    .panel-content { display: flex; flex: 1; min-height: 0; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; padding: 12px 16px calc(24px + env(safe-area-inset-bottom, 0px)); }
     .house-overview { display: flex; align-items: center; min-height: 70px; gap: 13px; }
     .label-badge { display: flex; flex: 0 0 70px; align-items: center; justify-content: center; width: 70px; height: 62px; padding: 3px; border-radius: 14px; font-size: 22px; font-weight: 950; line-height: 1; text-align: center; white-space: nowrap; overflow: hidden; }
     .label-badge.long-label { font-size: 15px; letter-spacing: -.8px; }
@@ -186,8 +186,8 @@
     .region-visits { margin-top: 5px; color: #6b7a89; font-size: 11.5px; font-weight: 700; line-height: 1.4; }
     @media (min-width: 760px) { .region-card { top: 88px; left: 24px; } }
 
-    .action-buttons { position: relative; z-index: 1; display: grid; flex: 0 0 auto; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-    .action-button { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; min-height: 48px; padding: 0 10px; border: 0; border-radius: 12px; font-size: 12.5px; font-weight: 800; line-height: 1.2; text-align: center; cursor: pointer; transition: transform .12s ease, background .15s ease; }
+    .action-buttons { position: relative; z-index: 1; display: grid; flex: 0 0 auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+    .action-button { display: flex; min-width: 0; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 48px; padding: 12px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 800; line-height: 1.2; text-align: center; white-space: nowrap; cursor: pointer; transition: transform .12s ease, background .15s ease; }
     .action-button svg { flex: 0 0 auto; width: 17px; height: 17px; }
     .action-woz { color: #fff; background: var(--brand); box-shadow: 0 4px 12px rgba(20, 105, 210, .22); }
     .action-copy { color: #26445f; background: var(--soft); border: 1px solid var(--line); }
@@ -253,7 +253,7 @@
       .house-panel { position: absolute; inset: auto 24px 24px auto; width: 404px; height: auto; min-height: 336px; max-height: calc(100% - 100px); border-radius: 18px; box-shadow: var(--shadow-md); }
       .panel-grip { display: none; }
       .panel-header { flex-basis: 66px; }
-      .panel-content { padding: 16px 18px 20px; }
+      .panel-content { padding: 16px 18px 24px; }
       .map-modes { top: 26px; left: calc(24px + min(560px, 100% - 120px) / 2); right: auto; transform: translateX(-50%); }
       .map-float-row { padding: 0 24px 20px; }
       .map-legend { max-width: 46%; }
@@ -1098,7 +1098,7 @@
           </div>
           <div class="empty-state" id="empty-state">Zoek een adres of tik op een gekleurd BAG-pand op de kaart.</div>
           <div class="action-buttons">
-            <button class="action-button action-woz" id="woz-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>WOZ-waarde checken</button>
+            <button class="action-button action-woz" id="woz-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M14 3v5h5" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9 13h6M9 17h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>WOZ-checken</button>
             <button class="action-button action-copy" id="copy-button" type="button" disabled><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2" stroke="currentColor" stroke-width="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="2"/></svg><span id="copy-label">Kopieer adres</span></button>
           </div>
         </div>
