@@ -107,6 +107,13 @@
     return PLAN_OPTIONS.find((plan) => plan.name === name) || PLAN_OPTIONS[0];
   }
 
+  // Werkgebieden komen uit regions.js, zodat server en browser dezelfde lijst gebruiken.
+  const REGION_DATA = (typeof window !== 'undefined' && window.HUISCHECK_REGIONS) || { maxTeams: 2, regions: [] };
+  const WORK_REGIONS = Array.isArray(REGION_DATA.regions) ? REGION_DATA.regions : [];
+  const REGION_NAMES = WORK_REGIONS.map((region) => region.name);
+  const REGION_MAX_TEAMS = Number(REGION_DATA.maxTeams) || 2;
+  const MULTI_REGION_LABEL = "Meerdere regio's / Landelijk";
+
   const INSTALL_PROMPT_KEY = 'huischeck-install-prompt-v1';
   const INSTALL_PROMPT_DAYS = 7;
 
@@ -263,6 +270,22 @@
 
   const trialDialog = $('trial-dialog');
 
+  function fillTrialRegions() {
+    const list = $('trial-region-options');
+    if (!list) return;
+    list.replaceChildren();
+    REGION_NAMES.forEach((name) => {
+      const option = document.createElement('option');
+      option.value = name;
+      list.appendChild(option);
+    });
+    const multiple = document.createElement('option');
+    multiple.value = MULTI_REGION_LABEL;
+    list.appendChild(multiple);
+  }
+
+  fillTrialRegions();
+
   function openTrial() {
     $('trial-form').reset();
     $('trial-runners').value = '15';
@@ -292,13 +315,18 @@
     if (submit) submit.disabled = true;
     try {
       const email = $('trial-email').value.trim();
+      const region = $('trial-region').value.trim();
+      if (region && region !== MULTI_REGION_LABEL && !REGION_NAMES.includes(region)) {
+        showError($('trial-error'), 'Kies een werkgebied uit de lijst of "' + MULTI_REGION_LABEL + '".');
+        return;
+      }
       await api('/api/public/trial-request', { method: 'POST', body: JSON.stringify({
         company_name: $('trial-company').value.trim(),
         contact_name: $('trial-contact').value.trim(),
         phone: $('trial-phone').value.trim(),
         email,
         runners_count: Number($('trial-runners').value) || 0,
-        region: $('trial-region').value,
+        region: region || MULTI_REGION_LABEL,
         note: $('trial-note').value.trim()
       }) });
       const success = $('trial-success');
@@ -1504,7 +1532,9 @@
       const title = document.createElement('strong');
       title.textContent = company.name;
       const detail = document.createElement('span');
+      const companyRegions = Array.isArray(company.regions) ? company.regions : [];
       detail.textContent = company.prefix + ' · ' + plural(company.active_users, 'actieve gebruiker', 'actieve gebruikers')
+        + ' · ' + (companyRegions.length ? companyRegions.join(', ') : 'landelijk')
         + (company.trial_ends_at ? ' · proef t/m ' + new Date(company.trial_ends_at).toLocaleDateString('nl-NL') : '');
       info.append(title, detail);
       row.appendChild(info);
@@ -1554,7 +1584,127 @@
         catch (error) { showError($('owner-error'), error.message); }
       });
       row.appendChild(toggle);
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'portal-button';
+      edit.textContent = 'Bewerken';
+      edit.addEventListener('click', () => openCompanyDialog(company));
+      row.appendChild(edit);
+
       container.appendChild(row);
+    });
+    renderRegionOverview();
+  }
+
+  let editingCompany = null;
+
+  function renderRegionPicker(selected) {
+    const container = $('edit-regions');
+    if (!container) return;
+    container.replaceChildren();
+    const chosen = Array.isArray(selected) ? selected : [];
+    WORK_REGIONS.forEach((region) => {
+      const label = document.createElement('label');
+      label.className = 'region-option';
+      const input = document.createElement('input');
+      input.type = 'checkbox';
+      input.value = region.name;
+      input.checked = chosen.includes(region.name);
+      const text = document.createElement('span');
+      text.textContent = region.name;
+      label.append(input, text);
+      container.appendChild(label);
+    });
+  }
+
+  function openCompanyDialog(company) {
+    editingCompany = company;
+    $('company-edit-form').reset();
+    showError($('company-dialog-error'), '');
+    $('edit-name').value = company.name || '';
+    $('edit-prefix').value = company.prefix || '';
+    $('edit-seats').value = String(company.max_seats ?? 10);
+    renderRegionPicker(company.regions);
+    const dialog = $('company-dialog');
+    if (typeof dialog.showModal === 'function') {
+      if (!dialog.open) dialog.showModal();
+    } else dialog.setAttribute('open', '');
+  }
+
+  function closeCompanyDialog() {
+    const dialog = $('company-dialog');
+    if (typeof dialog.close === 'function' && dialog.open) dialog.close();
+    else dialog.removeAttribute('open');
+  }
+
+  $('close-company').addEventListener('click', closeCompanyDialog);
+  $('cancel-company').addEventListener('click', closeCompanyDialog);
+  $('company-dialog').addEventListener('click', (event) => {
+    if (event.target === $('company-dialog')) closeCompanyDialog();
+  });
+
+  $('company-edit-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!editingCompany) return;
+    showError($('company-dialog-error'), '');
+    const regions = Array.from(document.querySelectorAll('#edit-regions input:checked')).map((input) => input.value);
+    const submit = event.target.querySelector('.dialog-save');
+    if (submit) submit.disabled = true;
+    try {
+      await api('/api/companies', { method: 'PATCH', body: JSON.stringify({
+        id: editingCompany.id,
+        name: $('edit-name').value.trim(),
+        prefix: $('edit-prefix').value.trim().toLowerCase(),
+        max_seats: Number($('edit-seats').value),
+        regions
+      }) });
+      closeCompanyDialog();
+      await loadCompanies();
+      showToast('Vestiging bijgewerkt.');
+    } catch (error) {
+      showError($('company-dialog-error'), error.message);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+
+  function renderRegionOverview() {
+    const container = $('region-overview');
+    if (!container) return;
+    container.replaceChildren();
+    WORK_REGIONS.forEach((region) => {
+      const teams = state.companies.filter((company) => company.active
+        && Array.isArray(company.regions) && company.regions.includes(region.name));
+      const full = teams.length >= REGION_MAX_TEAMS;
+      const line = document.createElement('div');
+      line.className = 'region-line';
+      const name = document.createElement('span');
+      name.className = 'region-name';
+      name.textContent = region.name;
+      const province = document.createElement('span');
+      province.className = 'region-province';
+      province.textContent = region.province || '';
+      const slots = document.createElement('span');
+      slots.className = 'region-slots' + (full ? ' full' : '');
+      slots.textContent = teams.length + '/' + REGION_MAX_TEAMS + (full ? ' Vol' : '');
+      const teamsWrap = document.createElement('span');
+      teamsWrap.className = 'region-teams';
+      if (!teams.length) {
+        const empty = document.createElement('span');
+        empty.className = 'region-team';
+        empty.textContent = 'nog vrij';
+        teamsWrap.appendChild(empty);
+      } else {
+        teams.forEach((company) => {
+          const chip = document.createElement('span');
+          chip.className = 'region-team';
+          chip.textContent = company.name + ' (' + company.prefix + ')';
+          teamsWrap.appendChild(chip);
+        });
+      }
+      line.append(name, province, slots, teamsWrap);
+      container.appendChild(line);
     });
   }
 

@@ -664,6 +664,18 @@
     .request-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
     .feedback-copy { margin: 6px 0 0; color: #26394f; font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
     .feedback-tag-line { display: inline-block; margin-right: 6px; padding: 2px 7px; border-radius: 8px; color: #145ea8; background: #e8f2ff; font-size: 10px; font-weight: 850; }
+    .region-overview { display: grid; gap: 4px; }
+    .region-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
+    .region-line:last-child { border-bottom: 0; }
+    .region-name { flex: 1 1 190px; min-width: 0; color: var(--navy); font-weight: 850; }
+    .region-province { color: #8492a1; font-size: 10.5px; font-weight: 700; }
+    .region-slots { padding: 3px 8px; border-radius: 10px; color: #177245; background: #e7f7ed; font-size: 10.5px; font-weight: 850; white-space: nowrap; }
+    .region-slots.full { color: #a1221b; background: #ffe3e0; }
+    .region-teams { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 5px; }
+    .region-team { padding: 3px 8px; border-radius: 10px; color: #145ea8; background: #e8f2ff; font-size: 10.5px; font-weight: 800; }
+    .region-picker { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 4px 10px; max-height: 230px; overflow-y: auto; padding: 8px 10px; border: 1px solid #dbe3ec; border-radius: 10px; background: #fbfcfe; }
+    .region-option { display: flex; align-items: flex-start; gap: 7px; padding: 4px 0; color: #2d4257; font-size: 11.5px; font-weight: 700; line-height: 1.35; cursor: pointer; }
+    .region-option input { flex: 0 0 auto; width: 16px; height: 16px; margin: 1px 0 0; }
     .trial-success { margin-top: 10px; padding: 12px; border: 1px solid #9ed7b6; border-radius: 10px; color: #12603a; background: #e7f7ee; font-size: 12.5px; font-weight: 700; line-height: 1.5; }
 
     @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; } }
@@ -869,7 +881,7 @@
 
       <section class="landing-section" id="landing-plans">
         <h2>Founding Partner pakketten</h2>
-        <p>Eén pakket per team, met plekken voor iedereen die actief is: lopers én managers. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen.</p>
+        <p>Eén pakket per team, met plekken voor iedereen die actief is: lopers én managers. Vertrekt er iemand of komt er iemand bij, dan wissel je binnen je pakket zonder je contract te wijzigen. Maximaal 2 teams per werkgebied (zoals Alkmaar &amp; Dijk en Waard, Kennemerland, Groot-Amsterdam of West-Friesland) — zo blijft de kaart exclusief in jouw werkgebied zonder dat hele provincies onnodig op slot gaan.</p>
         <div class="plan-grid">
           <article class="plan-card">
             <h3>Starter</h3>
@@ -904,6 +916,10 @@
           <details class="faq-item">
             <summary>Werkt dit op elke telefoon zonder app-installatie?</summary>
             <p>Ja. HuisCheck opent direct als snelle web-app in Safari op de iPhone en in Chrome op Android. Je team logt in en gaat de straat op; op het beginscherm zetten kan, maar is niet nodig.</p>
+          </details>
+          <details class="faq-item">
+            <summary>Hoe exclusief is mijn werkgebied?</summary>
+            <p>Maximaal 2 teams per werkgebied (zoals Alkmaar &amp; Dijk en Waard, Kennemerland, Groot-Amsterdam of West-Friesland) — zo blijft de kaart exclusief in jouw werkgebied zonder dat hele provincies onnodig op slot gaan. Werk je landelijk, dan kies je meerdere regio's.</p>
           </details>
           <details class="faq-item">
             <summary>Kunnen we onze eigen gemeenteregels en WOZ-grenzen instellen?</summary>
@@ -996,6 +1012,7 @@
       </div>
       <div class="portal-grid"><div class="portal-card wide"><h2>Alle tenants</h2><p class="dialog-description" id="owner-summary"></p><div id="company-rows"></div><p class="portal-error" id="owner-error" hidden></p></div>
       <div class="portal-card wide"><h2>Testaanvragen</h2><p class="dialog-description">Aanvragen voor gratis testtoegang. Zet een aanvraag om naar een bedrijf met één manageraccount; het startwachtwoord is daarna huischeck.</p><div id="trial-request-rows"></div><p class="portal-error" id="trial-request-error" hidden></p></div>
+      <div class="portal-card wide"><h2>Regio-bezetting</h2><p class="dialog-description">Maximaal 2 actieve teams per werkgebied. Zo blijft de kaart exclusief in een werkgebied zonder dat hele provincies op slot gaan.</p><div id="region-overview" class="region-overview"></div><p class="portal-error" id="region-error" hidden></p></div>
       <div class="portal-card wide"><h2>Feedback uit de app</h2><p class="dialog-description">Wat testers op straat tegenkomen, met hun account en het adres dat openstond.</p><div id="feedback-rows"></div><p class="portal-error" id="owner-feedback-error" hidden></p></div>
       <div class="portal-card owner-role-card"><h2>Mijn rol</h2><p>Je owner-toegang en dit portaal blijven staan, ook als je als rep werkt.</p><div class="role-choice" role="group" aria-label="Mijn rol"><button class="role-choice-pill" type="button" data-owner-role="rep">Rep · Verkoper</button><button class="role-choice-pill" type="button" data-owner-role="manager">Manager</button></div><p class="portal-error" id="owner-role-error" hidden></p></div>
       <div class="portal-card"><h2>Nieuw bedrijf</h2><form id="company-form">
@@ -1128,23 +1145,10 @@
         </div>
         <label class="field-label" for="trial-email">E-mailadres</label>
         <input id="trial-email" type="email" autocomplete="email" autocapitalize="none" placeholder="naam@bedrijf.nl" required>
-        <label class="field-label" for="trial-region">Actieve regio / provincie</label>
-        <select id="trial-region" required>
-          <option value="">Kies je regio</option>
-          <option value="Noord-Holland">Noord-Holland</option>
-          <option value="Zuid-Holland">Zuid-Holland</option>
-          <option value="Utrecht">Utrecht</option>
-          <option value="Noord-Brabant">Noord-Brabant</option>
-          <option value="Gelderland">Gelderland</option>
-          <option value="Overijssel">Overijssel</option>
-          <option value="Friesland">Friesland</option>
-          <option value="Groningen">Groningen</option>
-          <option value="Drenthe">Drenthe</option>
-          <option value="Flevoland">Flevoland</option>
-          <option value="Zeeland">Zeeland</option>
-          <option value="Limburg">Limburg</option>
-          <option value="Heel Nederland">Heel Nederland</option>
-        </select>
+        <label class="field-label" for="trial-region">Werkgebied</label>
+        <input id="trial-region" list="trial-region-options" autocomplete="off" autocapitalize="words" placeholder="Typ of kies je werkgebied" required>
+        <datalist id="trial-region-options"></datalist>
+        <p class="planner-member-hint">Maximaal 2 teams per werkgebied, zoals Alkmaar &amp; Dijk en Waard of Kennemerland. Zo blijft jouw kaart exclusief.</p>
         <label class="field-label" for="trial-note">Korte toelichting (optioneel)</label>
         <textarea id="trial-note" rows="3" maxlength="600" placeholder="Bijv. we lopen vooral Alkmaar en Schagen"></textarea>
         <p class="planner-member-hint">Je hoort binnen één werkdag van ons. We maken pas een account aan na jouw akkoord.</p>
@@ -1152,6 +1156,23 @@
         <p class="trial-success" id="trial-success" hidden></p>
       </div>
       <footer class="sheet-foot"><button class="sheet-save" type="submit">Aanvraag versturen</button></footer>
+    </form>
+  </dialog>
+  <dialog id="company-dialog" aria-labelledby="company-dialog-title">
+    <form class="dialog-content" id="company-edit-form">
+      <div class="dialog-heading"><h2 id="company-dialog-title">Vestiging bewerken</h2><button class="dialog-close" id="close-company" type="button" aria-label="Sluiten">×</button></div>
+      <p class="dialog-description">Naam en loginprefix mogen gedeeld zijn met andere vestigingen; gebruikers blijven aan deze vestiging gekoppeld.</p>
+      <label class="field-label" for="edit-name">Naam</label>
+      <input id="edit-name" required>
+      <div class="sheet-pair">
+        <div><label class="field-label" for="edit-prefix">Loginprefix</label><input id="edit-prefix" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+        <div><label class="field-label" for="edit-seats">Max. actieve plekken</label><input id="edit-seats" type="number" min="1" max="999" step="1" required></div>
+      </div>
+      <label class="field-label">Werkgebieden</label>
+      <div class="region-picker" id="edit-regions"></div>
+      <p class="planner-member-hint">Maximaal 2 actieve teams per werkgebied. Laat alles leeg voor een landelijke vestiging.</p>
+      <p class="portal-error" id="company-dialog-error" hidden></p>
+      <div class="dialog-actions"><button class="dialog-cancel" id="cancel-company" type="button">Annuleren</button><button class="dialog-save" type="submit">Opslaan</button></div>
     </form>
   </dialog>
   <dialog id="team-dialog" aria-labelledby="team-dialog-title">
@@ -1275,6 +1296,7 @@
     </form>
   </dialog>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="./regions.js"></script>
   <script src="./auth.js" defer></script>
   <script src="./app.js" defer></script>
 </body>

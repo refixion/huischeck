@@ -4,6 +4,8 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { regions: REGION_CATALOG, maxTeams: REGION_MAX_TEAMS } = require('./regions.js');
+const WORK_REGIONS = REGION_CATALOG.map((region) => region.name);
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT || 8080);
@@ -357,8 +359,14 @@ async function createBetaTenant(trial, body) {
     : (PLAN_SEATS[planName] || Number(trial.runners_count) || 30);
   const requestedPrice = Number(body.monthly_price);
   const price = Number.isFinite(requestedPrice) && requestedPrice >= 0 ? Math.round(requestedPrice * 100) / 100 : 0;
+  const requestedRegions = Array.isArray(body.regions) ? body.regions : [trial.region];
+  const regions = normalizeRegions(requestedRegions);
+  const takenRegions = await fullRegions(regions);
+  if (takenRegions.length) {
+    throw Object.assign(new Error(regionsFullError(takenRegions)), { status: 409 });
+  }
   const created = await db('companies', {
-    columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,contact_email,trial_ends_at',
+    columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,contact_email,trial_ends_at,regions',
     values: JSON.stringify([{
       prefix,
       name,
@@ -369,9 +377,10 @@ async function createBetaTenant(trial, body) {
       price_per_user: 0,
       active: true,
       contact_email: String(trial.email || '').slice(0, 120),
-      trial_ends_at: new Date(Date.now() + 30 * 86400000).toISOString()
+      trial_ends_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      regions
     }]),
-    select: 'id,prefix,name,plan_name,max_seats,monthly_price'
+    select: 'id,prefix,name,plan_name,max_seats,monthly_price,regions'
   });
   const company = created[0];
   const parts = String(trial.contact_name || '').trim().split(/\s+/).filter(Boolean);
@@ -424,7 +433,11 @@ async function trialAdminHandler(request, response, url, user) {
       sendJson(response, 409, { error: 'Deze aanvraag is al omgezet naar een bedrijf.' });
       return;
     }
-    const created = await createBetaTenant(trial, body);
+    const created = await createBetaTenant(trial, body).catch((error) => {
+      sendJson(response, error.status || 400, { error: error.message || 'Bedrijf aanmaken lukte niet.' });
+      return null;
+    });
+    if (!created) return;
     await db('trial_requests', { id: 'eq.' + id, method: 'patch', body: JSON.stringify({ status: 'goedgekeurd' }) });
     sendJson(response, 201, {
       ok: true,
@@ -775,7 +788,7 @@ async function teamHandler(request, response, url, user) {
     if (!['rep', 'manager'].includes(role)) { sendJson(response, 400, { error: 'Kies Rep of Manager.' }); return; }
     const username = prefix + '-' + code;
     const exists = await db('users', { username: 'eq.' + username, select: 'id', limit: '1' });
-    if (exists.length) { sendJson(response, 409, { error: 'Deze gebruikerscode bestaat al.' }); return; }
+    if (exists.length) { sendJson(response, 409, { error: 'Deze gebruikerscode bestaat al binnen prefix ' + prefix + '.' }); return; }
     const seats = await activeSeats(user.company_id);
     if (seats.used >= seats.max) { sendJson(response, 409, { error: seatsFullError(seats) }); return; }
     const created = await db('users', {
@@ -848,6 +861,33 @@ async function teamHandler(request, response, url, user) {
 const PLAN_NAMES = ['Gratis - Partner', 'Proefperiode', 'Starter 10', 'Groei 30', 'Scale 75'];
 const PLAN_SEATS = { 'Starter 10': 10, 'Groei 30': 30, 'Scale 75': 75 };
 
+function normalizeRegions(value) {
+  if (!Array.isArray(value)) return [];
+  const allowed = new Set(WORK_REGIONS);
+  return Array.from(new Set(value
+    .map((entry) => String(entry || '').trim())
+    .filter((entry) => allowed.has(entry)))).slice(0, 8);
+}
+
+// Welke werkgebieden zitten al vol? Maximaal 2 actieve teams per werkgebied.
+async function fullRegions(regions, excludeCompanyId) {
+  if (!regions.length) return [];
+  const companies = await db('companies', { select: 'id,active,regions', limit: '2000' });
+  const counts = new Map();
+  companies.forEach((company) => {
+    if (!company.active || String(company.id) === String(excludeCompanyId || '')) return;
+    (company.regions || []).forEach((region) => {
+      counts.set(region, (counts.get(region) || 0) + 1);
+    });
+  });
+  return regions.filter((region) => (counts.get(region) || 0) >= REGION_MAX_TEAMS);
+}
+
+function regionsFullError(regions) {
+  return 'Dit werkgebied zit vol: ' + regions.join(', ') + '. Per werkgebied kunnen maximaal '
+    + REGION_MAX_TEAMS + ' actieve teams meedoen.';
+}
+
 // MRR: alleen actieve, betalende tenants tellen mee; de partner- en proefpakketten niet.
 function monthlyRecurringRevenue(companies) {
   const total = companies.reduce((sum, company) => {
@@ -862,7 +902,7 @@ async function companiesHandler(request, response, user) {
   if (!user.is_owner && !requireRole(user, ['owner'])) { sendJson(response, 403, { error: 'Alleen owners.' }); return; }
   if (request.method === 'GET') {
     const companies = await db('companies', {
-      select: 'id,prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,contact_email,active,trial_ends_at,created_at',
+      select: 'id,prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,contact_email,active,trial_ends_at,created_at,regions',
       order: 'name.asc'
     });
     const users = await db('users', { select: 'company_id,active', limit: '2000' });
@@ -880,16 +920,18 @@ async function companiesHandler(request, response, user) {
     const planName = PLAN_NAMES.includes(String(body.plan_name)) ? String(body.plan_name) : 'Gratis - Partner';
     const seats = Number(body.max_seats);
     const price = Number(body.monthly_price);
+    const regions = normalizeRegions(body.regions);
     if (!/^[a-z0-9]{2,12}$/.test(prefix) || name.length < 2
       || !Number.isFinite(seats) || seats < 1 || seats > 999
       || !Number.isFinite(price) || price < 0) {
       sendJson(response, 400, { error: 'Vul prefix, naam, pakket, plekken en een geldige prijs in.' });
       return;
     }
-    const exists = await db('companies', { prefix: 'eq.' + prefix, select: 'id', limit: '1' });
-    if (exists.length) { sendJson(response, 409, { error: 'Deze prefix bestaat al.' }); return; }
+    // Meerdere vestigingen mogen dezelfde loginprefix delen; de prefix is geen unieke sleutel meer.
+    const takenRegions = await fullRegions(regions);
+    if (takenRegions.length) { sendJson(response, 409, { error: regionsFullError(takenRegions) }); return; }
     const created = await db('companies', {
-      columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active',
+      columns: 'prefix,name,plan,plan_name,max_seats,monthly_price,price_per_user,active,regions',
       values: JSON.stringify([{
         prefix, name,
         plan: planName === 'Gratis - Partner' || planName === 'Proefperiode' ? 'free' : 'paid',
@@ -897,7 +939,8 @@ async function companiesHandler(request, response, user) {
         max_seats: Math.round(seats),
         monthly_price: Math.round(price * 100) / 100,
         price_per_user: 0,
-        active: body.active !== false
+        active: body.active !== false,
+        regions
       }]),
       select: 'id'
     });
@@ -908,9 +951,27 @@ async function companiesHandler(request, response, user) {
     const body = await readBody(request);
     const id = String(body.id || '');
     if (!id) { sendJson(response, 400, { error: 'Geen bedrijf opgegeven.' }); return; }
+    const rows = await db('companies', { id: 'eq.' + id, select: 'id,prefix,name', limit: '1' });
+    const company = rows[0];
+    if (!company) { sendJson(response, 404, { error: 'Bedrijf niet gevonden.' }); return; }
     const patch = {};
     if (body.active !== undefined) patch.active = Boolean(body.active);
-    if (body.name !== undefined) patch.name = String(body.name).trim().slice(0, 80);
+    if (body.name !== undefined) {
+      const name = String(body.name).trim().slice(0, 80);
+      if (name.length < 2) { sendJson(response, 400, { error: 'Vul een bedrijfsnaam in.' }); return; }
+      patch.name = name;
+    }
+    if (body.prefix !== undefined) {
+      const prefix = String(body.prefix).trim().toLowerCase();
+      if (!/^[a-z0-9]{2,12}$/.test(prefix)) { sendJson(response, 400, { error: 'Een prefix bestaat uit 2 tot 12 letters of cijfers.' }); return; }
+      patch.prefix = prefix;
+    }
+    if (body.regions !== undefined) {
+      const regions = normalizeRegions(body.regions);
+      const takenRegions = await fullRegions(regions, id);
+      if (takenRegions.length) { sendJson(response, 409, { error: regionsFullError(takenRegions) }); return; }
+      patch.regions = regions;
+    }
     if (body.plan_name !== undefined) {
       if (!PLAN_NAMES.includes(String(body.plan_name))) { sendJson(response, 400, { error: 'Onbekend pakket.' }); return; }
       patch.plan_name = String(body.plan_name);
@@ -928,6 +989,24 @@ async function companiesHandler(request, response, user) {
       patch.monthly_price = Math.round(price * 100) / 100;
     }
     if (!Object.keys(patch).length) { sendJson(response, 400, { error: 'Niets te wijzigen.' }); return; }
+    // Bij een nieuwe prefix verhuizen de gebruikersnamen mee (prefix-code).
+    if (patch.prefix && patch.prefix !== company.prefix) {
+      const members = await db('users', { company_id: 'eq.' + id, select: 'id,code,username' });
+      const updates = members.map((member) => {
+        const code = String(member.code || String(member.username || '').split('-').slice(1).join('-') || '').trim().toLowerCase();
+        return { id: member.id, username: code ? patch.prefix + '-' + code : '' };
+      }).filter((entry) => entry.username);
+      for (const update of updates) {
+        const clash = await db('users', { username: 'eq.' + update.username, select: 'id', limit: '1' });
+        if (clash.length && String(clash[0].id) !== String(update.id)) {
+          sendJson(response, 409, { error: 'De gebruikersnaam ' + update.username + ' bestaat al binnen deze prefix.' });
+          return;
+        }
+      }
+      for (const update of updates) {
+        await db('users', { id: 'eq.' + update.id, method: 'patch', body: JSON.stringify({ username: update.username }) });
+      }
+    }
     await db('companies', { id: 'eq.' + id, method: 'patch', body: JSON.stringify(patch) });
     sendJson(response, 200, { ok: true });
     return;
